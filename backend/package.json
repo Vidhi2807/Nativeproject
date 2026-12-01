@@ -4,8 +4,9 @@
   "description": "Simple Express + MongoDB backend for ScamCheck",
   "main": "server.js",
   "scripts": {
+    "dev": "node --watch server.js",
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-// Stores lightweight scan summaries in MongoDB when connected
+// Stores privacy-safe scan summaries in MongoDB (sensitive details are masked before saving)
 const scanLogSchema = new mongoose.Schema({
   mode: {
     type: String,
@@ -22,6 +22,11 @@ const scanLogSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  severity: {
+    type: String,
+    enum: ['danger', 'warning', 'safe'],
+    default: 'safe',
+  },
   detectedPatterns: {
     type: [String],
     default: [],
@@ -29,6 +34,10 @@ const scanLogSchema = new mongoose.Schema({
   urlsFound: {
     type: [String],
     default: [],
+  },
+  urlCount: {
+    type: Number,
+    default: 0,
   },
   createdAt: {
     type: Date,

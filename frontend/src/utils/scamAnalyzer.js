@@ -19,10 +19,20 @@ const BRAND_LOOKALIKE_PATTERNS = [
   /paypa[l1][-_.]?(verify|secure|login|update|support)/i,
   /amaz[o0]n[-_.]?(prize|gift|verify|login|support)/i,
   /g[o0]{2}gle[-_.]?(prize|verify|security|support)/i,
-  /(sbi|hdfc|icici|axis|kotak|paytm|phonepe|gpay)[-_.]?(kyc|verify|update|help|support|reward)/i,
+  /(sbi|hdfc|icici|axis|kotak|paytm|phonepe|gpay|bhim)[-_.]?(kyc|verify|update|help|support|reward)/i,
   /whatsapp[-_.]?(prize|gift|winner|verify)/i,
   /netfl[i1]x[-_.]?(billing|update|verify)/i,
 ];
+
+export function isValidIpv4(host) {
+  if (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host || '')) {
+    return false;
+  }
+  return host.split('.').every((part) => {
+    const num = Number(part);
+    return Number.isInteger(num) && num >= 0 && num <= 255;
+  });
+}
 
 export function extractUrls(text) {
   if (!text || typeof text !== 'string') return [];
@@ -46,9 +56,8 @@ export function isValidLinkInput(rawText) {
   try {
     const parsed = new URL(candidate);
     const host = parsed.hostname;
-    const isIpv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host);
-    const isDomain = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(host);
-    return isIpv4 || isDomain;
+    if (isValidIpv4(host)) return true;
+    return /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(host);
   } catch {
     return false;
   }
@@ -61,11 +70,13 @@ function inspectUrls(urls) {
     const normalized = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
     let hostname = '';
     let pathname = '';
+    let fullUrl = '';
 
     try {
       const parsed = new URL(normalized);
       hostname = parsed.hostname.toLowerCase();
       pathname = parsed.pathname.toLowerCase();
+      fullUrl = parsed.href.toLowerCase();
     } catch {
       continue;
     }
@@ -74,16 +85,16 @@ function inspectUrls(urls) {
       urlFindings.push({
         id: 'shortened_url',
         points: 25,
-        reason: `Uses a shortened link (${hostname}) that hides the real destination.`,
+        reason: `Uses a shortened link (${hostname}) that hides the final destination. Legitimate services also use short links, so verify the sender before opening.`,
         pattern: rawUrl,
       });
     }
 
-    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) {
+    if (isValidIpv4(hostname)) {
       urlFindings.push({
         id: 'ip_url',
         points: 25,
-        reason: `Link uses a raw IP address (${hostname}) instead of a trusted domain name.`,
+        reason: `Link uses a raw IPv4 address (${hostname}) instead of a recognizable domain name.`,
         pattern: rawUrl,
       });
     }
@@ -92,16 +103,16 @@ function inspectUrls(urls) {
       urlFindings.push({
         id: 'apk_url',
         points: 35,
-        reason: 'Link points directly to an Android APK installer outside the Play Store.',
+        reason: 'Link points directly to an Android APK installer outside official app stores.',
         pattern: rawUrl,
       });
     }
 
-    if (BRAND_LOOKALIKE_PATTERNS.some((regex) => regex.test(hostname) || regex.test(normalized))) {
+    if (BRAND_LOOKALIKE_PATTERNS.some((regex) => regex.test(hostname) || regex.test(fullUrl))) {
       urlFindings.push({
         id: 'brand_lookalike_url',
-        points: 25,
-        reason: `Domain (${hostname}) mimics a well-known brand or banking portal.`,
+        points: 30,
+        reason: `Domain (${hostname}) resembles a banking or popular brand impersonation pattern.`,
         pattern: rawUrl,
       });
     }
@@ -110,12 +121,12 @@ function inspectUrls(urls) {
       urlFindings.push({
         id: 'suspicious_tld',
         points: 15,
-        reason: `Domain uses a high-risk extension (${hostname.slice(hostname.lastIndexOf('.'))}).`,
+        reason: `Domain uses an uncommon extension (${hostname.slice(hostname.lastIndexOf('.'))}) sometimes seen in spam. This alone does not prove it is malicious.`,
         pattern: rawUrl,
       });
     }
 
-    if (/^http:\/\//i.test(rawUrl) && /(login|verify|kyc|bank|upi|otp|claim)/i.test(rawUrl)) {
+    if (/^http:\/\//i.test(rawUrl) && /(login|verify|kyc|bank|upi|otp|claim|pay)/i.test(rawUrl)) {
       urlFindings.push({
         id: 'insecure_http',
         points: 15,
@@ -128,48 +139,89 @@ function inspectUrls(urls) {
   return urlFindings;
 }
 
-const TEXT_RULES = [
-  {
+function checkOtpRule(text) {
+  const safeOtpNotice =
+    /\b(otp\s+(verification|verified)\s+(was\s+)?(successful|completed)|never\s+share\s+(your\s+)?otp|do\s+not\s+share\s+(your\s+)?otp)\b/i;
+
+  const otpRequestRegex =
+    /\b(?:(share|send|enter|submit|provide|tell|give|confirm|verify|forward|reply\s+with|type)\s+(?:your\s+|the\s+|this\s+|me\s+)?(otp|one[\s-]?time[\s-]?password|verification\s*code|6[\s-]?digit\s*code)|(otp|one[\s-]?time[\s-]?password|verification\s*code)\s+(?:is\s+)?(required|needed|to\s+(?:unlock|verify|claim|complete)))\b/i;
+
+  const match = text.match(otpRequestRegex);
+  if (!match) return null;
+
+  if (safeOtpNotice.test(text) && !/\b(send|enter|submit|provide|forward)\s+(?:your\s+|the\s+)?otp\b/i.test(text)) {
+    return null;
+  }
+
+  return {
     id: 'otp_request',
     points: 40,
-    regex: /\b(otp|one[\s-]?time[\s-]?password|verification\s*code|6[\s-]?digit\s*code)\b/i,
-    reason: 'Asks for or mentions sharing an OTP / verification code.',
-  },
-  {
+    reason: 'Requests you to share, send, or enter an OTP / verification code.',
+    pattern: match[0],
+  };
+}
+
+function checkCredentialsRule(text) {
+  const cleaned = text.replace(/one[\s-]?time[\s-]?password/gi, '');
+
+  const safeCredNotice =
+    /\b(never\s+share\s+(your\s+)?(pin|cvv|password|mpin)|do\s+not\s+share\s+(your\s+)?(pin|cvv|password|mpin)|(password|pin)\s+(was\s+)?(changed|updated|reset)\s+successfully)\b/i;
+
+  const credRequestRegex =
+    /\b(?:(share|send|enter|submit|provide|give|tell|confirm|verify|type|update)\s+(?:your\s+|the\s+)?(atm\s*pin|upi\s*pin|pin|cvv|password|passcode|mpin|card\s*number|bank\s*login)|(atm\s*pin|upi\s*pin|cvv|mpin|card\s*number)\s*(?:is\s+)?(?:required|needed|:))\b/i;
+
+  const match = cleaned.match(credRequestRegex);
+  if (!match) return null;
+
+  if (safeCredNotice.test(cleaned) && !/\b(send|enter|submit|provide)\s+(?:your\s+|the\s+)?(pin|cvv|password|mpin)\b/i.test(cleaned)) {
+    return null;
+  }
+
+  return {
     id: 'credentials_request',
     points: 40,
-    regex: /\b(pin|cvv|atm\s*pin|upi\s*pin|password|passcode|mpin|card\s*number)\b/i,
-    reason: 'Requests sensitive credentials such as a PIN, CVV, or password.',
-  },
+    reason: 'Requests sensitive credentials such as a PIN, CVV, MPIN, or password.',
+    pattern: match[0],
+  };
+}
+
+const GENERAL_TEXT_RULES = [
   {
     id: 'apk_install',
     points: 35,
-    regex: /(\.apk\b|\b(install|download)\s+(this\s+)?(app|apk|file)\b|\b(anydesk|teamviewer|quicksupport)\b)/i,
+    regex: /(\.apk\b|\b(install|download)\s+(this\s+|the\s+)?(app|apk|file)\b|\b(anydesk|teamviewer|quicksupport)\b)/i,
     reason: 'Asks you to install an unknown APK or remote screen-sharing app.',
   },
   {
     id: 'fake_prize',
     points: 25,
-    regex: /\b(won|winner|lottery|jackpot|lucky\s*draw|claim\s*(your\s*)?(prize|reward|cash|gift)|free\s*(iphone|cash)|guaranteed\s*(profit|return))\b/i,
+    regex: /\b(you\s+(?:have\s+)?won|winner\s+of|lottery|jackpot|lucky\s*draw|claim\s*(your\s*)?(prize|reward|cashback|gift)|free\s*(iphone|cash)|guaranteed\s*(profit|return))\b/i,
     reason: 'Promises an unexpected prize, lottery win, or unrealistic reward.',
   },
   {
     id: 'account_threat',
-    points: 20,
-    regex: /\b(account\s*(will\s*be\s*|is\s*)?(blocked|suspended|frozen|closed|deactivated)|kyc\s*(pending|expired|update|verify)|sim\s*(will\s*be\s*)?blocked)\b/i,
+    points: 25,
+    regex: /\b(account\s*(will\s*be\s*|is\s*)?(blocked|suspended|frozen|closed|deactivated)|kyc\s*(pending|expired|update|verify|verification)|sim\s*(will\s*be\s*)?blocked)\b/i,
     reason: 'Threatens account suspension, SIM deactivation, or urgent KYC blocking.',
   },
   {
     id: 'urgency_pressure',
     points: 15,
-    regex: /\b(urgent|immediately|right\s*now|within\s*\d+\s*(min|minute|minutes|hr|hour|hours)|last\s*warning|act\s*fast|today\s*only|expires\s*soon)\b/i,
+    regex: /\b(urgent(?:ly)?|immediately|right\s*now|within\s*\d+\s*(min|minute|minutes|hr|hour|hours)|last\s*warning|act\s*fast|today\s*only|expires\s*soon)\b/i,
     reason: 'Creates artificial time pressure to rush your decision.',
   },
   {
-    id: 'payment_request',
+    id: 'upi_payment_scam',
+    points: 30,
+    regex: /\b(processing\s*fee|registration\s*fee|delivery\s*fee|customs\s*fee|advance\s*fee|approve\s*(the\s*)?(collect|payment)\s*request|collect\s*request|accept\s*(upi|payment)\s*request|scan\s*(this\s*)?qr\s*(code\s*)?to\s*(receive|get|claim)|pay\s*(rs\.?|inr|\$)?\s*\d+\s*(to\s*(claim|receive|unlock|verify))|send\s*(money|payment)\s*(to\s*)?(?:this\s*)?upi)\b/i,
+    reason: 'Contains UPI or payment scam cues such as advance fees, collect requests, or scanning a QR code to receive money.',
+  },
+  {
+    id: 'upi_handle_pressure',
     points: 20,
-    regex: /\b(processing\s*fee|registration\s*fee|pay\s*(rs\.?|inr|\$)?\s*\d+|send\s*money|scan\s*(this\s*)?qr\s*to\s*receive)\b/i,
-    reason: 'Asks for an upfront fee or QR scan to release money or a prize.',
+    regex: /\b[a-z0-9._-]{2,}@(okicici|okhdfcbank|okaxis|oksbi|ybl|ibl|axl|paytm|upi)\b/i,
+    onlyWhenCombinedWith: /\b(pay|send|transfer|fee|claim|prize|urgent|refund|collect)\b/i,
+    reason: 'Mentions a UPI ID alongside a payment, refund, or prize claim request.',
   },
 ];
 
@@ -181,8 +233,8 @@ function getVerdict(score) {
       summary: 'Multiple high-risk scam patterns were detected in this content.',
       nextSteps: [
         'Do not reply, click any links, or share OTPs, PINs, or card details.',
-        'Block and report the sender in your messaging app.',
-        'If this claims to be your bank or service, call their official helpline directly.',
+        'Do not approve UPI collect requests or scan QR codes to "receive" money.',
+        'Block and report the sender, and call your bank via its official number if needed.',
       ],
     };
   }
@@ -193,9 +245,9 @@ function getVerdict(score) {
       severity: 'warning',
       summary: 'Some warning signs were found. Verify independently before taking action.',
       nextSteps: [
-        'Avoid clicking links inside the message; visit the official website or app yourself.',
-        'Never send money, fees, or verification codes to unverified contacts.',
-        'Double-check the sender number or domain spelling carefully.',
+        'Avoid clicking links inside the message; open the official app or website directly.',
+        'Never send advance fees, OTPs, or UPI PINs to unverified contacts.',
+        'Double-check the sender details and domain spelling carefully.',
       ],
     };
   }
@@ -206,7 +258,7 @@ function getVerdict(score) {
     summary: 'Our preliminary rules did not spot common scam patterns, though this is not a 100% safety guarantee.',
     nextSteps: [
       'Still verify who sent the message if it asks for money or personal info.',
-      'Check any domain spelling carefully before signing in anywhere.',
+      'Check domain spelling carefully before signing in anywhere.',
       'Remember: new or subtle scams can bypass basic keyword rules.',
     ],
   };
@@ -214,16 +266,56 @@ function getVerdict(score) {
 
 export function analyzeMessageLocally(rawText, mode = 'message') {
   const text = (rawText || '').trim();
-  const urls = extractUrls(text);
   const matchedMap = new Map();
 
-  for (const rule of TEXT_RULES) {
-    // Prevent "one-time password" from triggering both OTP and password rules
-    const targetText =
-      rule.id === 'credentials_request'
-        ? text.replace(/one[\s-]?time[\s-]?password/gi, '')
-        : text;
-    const match = targetText.match(rule.regex);
+  if (mode === 'link') {
+    const urls = isValidLinkInput(text) ? [text] : extractUrls(text);
+    const urlFindings = inspectUrls(urls);
+
+    for (const finding of urlFindings) {
+      if (!matchedMap.has(finding.id)) {
+        matchedMap.set(finding.id, finding);
+      }
+    }
+
+    const findings = Array.from(matchedMap.values());
+    const rawScore = findings.reduce((sum, item) => sum + item.points, 0);
+    const score = Math.min(100, rawScore);
+    const verdictInfo = getVerdict(score);
+
+    return {
+      mode: 'link',
+      score,
+      verdict: verdictInfo.verdict,
+      severity: verdictInfo.severity,
+      summary: verdictInfo.summary,
+      reasons: findings.map((item) => item.reason),
+      detectedPatterns: findings.map((item) => item.pattern),
+      urlsFound: urls,
+      nextSteps: verdictInfo.nextSteps,
+      disclaimer:
+        'Pattern-based educational check only. ScamCheck does not open URLs or check live threat-intelligence databases, and cannot guarantee any link is 100% safe.',
+      analyzedAt: new Date().toISOString(),
+    };
+  }
+
+  const urls = extractUrls(text);
+
+  const otpFinding = checkOtpRule(text);
+  if (otpFinding) {
+    matchedMap.set(otpFinding.id, otpFinding);
+  }
+
+  const credFinding = checkCredentialsRule(text);
+  if (credFinding) {
+    matchedMap.set(credFinding.id, credFinding);
+  }
+
+  for (const rule of GENERAL_TEXT_RULES) {
+    if (rule.onlyWhenCombinedWith && !rule.onlyWhenCombinedWith.test(text)) {
+      continue;
+    }
+    const match = text.match(rule.regex);
     if (match && !matchedMap.has(rule.id)) {
       matchedMap.set(rule.id, {
         id: rule.id,
@@ -247,7 +339,7 @@ export function analyzeMessageLocally(rawText, mode = 'message') {
   const verdictInfo = getVerdict(score);
 
   return {
-    mode,
+    mode: 'message',
     score,
     verdict: verdictInfo.verdict,
     severity: verdictInfo.severity,
@@ -257,7 +349,7 @@ export function analyzeMessageLocally(rawText, mode = 'message') {
     urlsFound: urls,
     nextSteps: verdictInfo.nextSteps,
     disclaimer:
-      'Preliminary educational check only. Rule-based detection cannot guarantee that a message or link is 100% safe.',
+      'Preliminary educational check only. Rule-based and pattern-based detection cannot guarantee that a message or link is 100% safe.',
     analyzedAt: new Date().toISOString(),
   };
 }
