@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "ScamCheck",
+    "slug": "scamcheck",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#070D1F",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.scamcheck.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#070D1F",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

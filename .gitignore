@@ -1,0 +1,14 @@
+﻿# Dependencies and generated files
+**/node_modules/
+**/.expo/
+**/dist/
+**/build/
+
+# Local secrets and environment overrides
+**/.env
+**/.env.*
+!**/.env.example
+
+# Logs and OS files
+npm-debug.log*
+.DS_Store
