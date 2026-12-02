@@ -54,6 +54,13 @@
           "microphonePermission": "Allow ScamCheck to access your microphone only when you tap to speak a suspicious message or voice command.",
           "speechRecognitionPermission": "Allow ScamCheck to convert your speech into text for scam checking."
         }
+      ],
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow ScamCheck to access your camera to scan QR codes for suspicious links."
+        }
       ]
     ],
     "extra": {

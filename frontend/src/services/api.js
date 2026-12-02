@@ -275,7 +275,7 @@ export async function registerUserAccount(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     },
-    8000
+    15000
   );
 
   if (!response.ok || !data.ok) {
@@ -297,7 +297,7 @@ export async function loginUserAccount(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     },
-    8000
+    15000
   );
 
   if (!response.ok || !data.ok) {
@@ -305,4 +305,30 @@ export async function loginUserAccount(
   }
 
   return data.token ? { ...data.user, token: data.token } : data.user;
+}
+
+// Verify stored session token with existing backend auth endpoint
+export async function verifyUserSession(
+  apiUrl = DEFAULT_API_URL,
+  token
+) {
+  if (!token) return null;
+  try {
+    const { response, data } = await fetchJsonWithTimeout(
+      `${apiUrl}/api/auth/me`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+      8000
+    );
+
+    if (!response.ok || !data.ok) {
+      return null;
+    }
+    return data.user;
+  } catch {
+    return null;
+  }
 }

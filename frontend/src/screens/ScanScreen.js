@@ -1,12 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import MainLayout from '../layouts/MainLayout';
 import PrimaryButton from '../components/PrimaryButton';
@@ -70,10 +70,17 @@ export default function ScanScreen({ route, navigation, initialMode = 'message' 
   const [checkMode, setCheckMode] = useState(routeMode);
   const [inputText, setInputText] = useState('');
   const [isFocused, setIsFocused] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [intakeBanner, setIntakeBanner] = useState('');
   const inputRef = useRef(null);
   const lastIntakeIdRef = useRef(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsSubmitting(false);
+    }, [])
+  );
 
   useEffect(() => {
     setCheckMode(routeMode);
@@ -121,6 +128,8 @@ export default function ScanScreen({ route, navigation, initialMode = 'message' 
   }
 
   function handleAnalyzePress() {
+    if (isSubmitting) return;
+
     const trimmed = inputText.trim();
     if (!trimmed) {
       setErrorMessage(
@@ -150,17 +159,15 @@ export default function ScanScreen({ route, navigation, initialMode = 'message' 
     }
 
     setErrorMessage('');
+    setIsSubmitting(true);
     navigation.navigate('Analysis', {
       text: trimmed,
       mode: checkMode,
     });
   }
 
-  function handleQrNotice() {
-    Alert.alert(
-      'QR Scanner Coming Soon',
-      'Camera QR scanning will be added in a future update. You can copy any URL from a QR code and tap Paste here to check it.'
-    );
+  function handleOpenQrScanner() {
+    navigation.navigate('QrScanner');
   }
 
   return (
@@ -170,238 +177,301 @@ export default function ScanScreen({ route, navigation, initialMode = 'message' 
       scrollable
       keyboardAware
     >
-          {/* Mode Switcher */}
-          <View
+      {/* Mode Switcher + Quick QR Launcher */}
+      <View style={styles.modeBarRow}>
+        <View
+          style={[
+            styles.modeTabs,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <TouchableOpacity
+            activeOpacity={0.85}
             style={[
-              styles.modeTabs,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              styles.modeTab,
+              checkMode === 'message' && { backgroundColor: colors.primarySoft },
             ]}
+            onPress={() => {
+              setCheckMode('message');
+              setErrorMessage('');
+            }}
           >
-            <TouchableOpacity
+            <Ionicons
+              name="chatbox-ellipses-outline"
+              size={16}
+              color={checkMode === 'message' ? colors.primary : colors.textSecondary}
+            />
+            <Text
               style={[
-                styles.modeTab,
-                checkMode === 'message' && { backgroundColor: colors.primarySoft },
+                styles.modeTabText,
+                { color: checkMode === 'message' ? colors.primary : colors.textSecondary },
               ]}
-              onPress={() => {
-                setCheckMode('message');
-                setErrorMessage('');
-              }}
+              numberOfLines={1}
             >
-              <Ionicons
-                name="chatbox-ellipses-outline"
-                size={16}
-                color={checkMode === 'message' ? colors.primary : colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.modeTabText,
-                  { color: checkMode === 'message' ? colors.primary : colors.textSecondary },
-                ]}
-              >
-                {t('scan.tabMessage')}
-              </Text>
-            </TouchableOpacity>
+              {t('scan.tabMessage')}
+            </Text>
+          </TouchableOpacity>
 
-            <TouchableOpacity
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={[
+              styles.modeTab,
+              checkMode === 'link' && { backgroundColor: colors.primarySoft },
+            ]}
+            onPress={() => {
+              setCheckMode('link');
+              setErrorMessage('');
+            }}
+          >
+            <Ionicons
+              name="link-outline"
+              size={16}
+              color={checkMode === 'link' ? colors.primary : colors.textSecondary}
+            />
+            <Text
               style={[
-                styles.modeTab,
-                checkMode === 'link' && { backgroundColor: colors.primarySoft },
+                styles.modeTabText,
+                { color: checkMode === 'link' ? colors.primary : colors.textSecondary },
               ]}
-              onPress={() => {
-                setCheckMode('link');
-                setErrorMessage('');
-              }}
+              numberOfLines={1}
             >
-              <Ionicons
-                name="link-outline"
-                size={16}
-                color={checkMode === 'link' ? colors.primary : colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.modeTabText,
-                  { color: checkMode === 'link' ? colors.primary : colors.textSecondary },
-                ]}
-              >
-                {t('scan.tabLink')}
-              </Text>
-            </TouchableOpacity>
-          </View>
+              {t('scan.tabLink')}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={handleOpenQrScanner}
+          style={[
+            styles.qrModeBtn,
+            { backgroundColor: colors.surface, borderColor: `${colors.primary}66` },
+          ]}
+          accessibilityLabel={t('scan.scanQrBtn')}
+        >
+          <Ionicons name="qr-code-outline" size={18} color={colors.primary} />
+          <Text style={[styles.qrModeText, { color: colors.primary }]}>QR</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Hero Header Card */}
+      <View
+        style={[
+          styles.heroBanner,
+          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+        ]}
+      >
+        <View style={[styles.heroIconWrap, { backgroundColor: colors.primarySoft }]}>
+          <Ionicons
+            name={isLinkMode ? 'globe-outline' : 'shield-checkmark-outline'}
+            size={22}
+            color={colors.primary}
+          />
+        </View>
+        <View style={styles.heroTextCol}>
           <Text style={[styles.heading, { color: colors.text }]}>
             {isLinkMode ? t('scan.headingLink') : t('scan.headingMessage')}
           </Text>
           <Text style={[styles.subtext, { color: colors.textSecondary }]}>
             {isLinkMode ? t('scan.subLink') : t('scan.subMessage')}
           </Text>
+        </View>
+      </View>
 
-          <StatusBanner
-            variant="safe"
-            message={intakeBanner}
-            onDismiss={() => setIntakeBanner('')}
-          />
+      <StatusBanner
+        variant="safe"
+        message={intakeBanner}
+        onDismiss={() => setIntakeBanner('')}
+        style={styles.bannerGap}
+      />
 
-          {/* Input Card */}
-          <View
+      {/* Input Card */}
+      <View
+        style={[
+          styles.inputCard,
+          {
+            backgroundColor: colors.surface,
+            borderColor: errorMessage
+              ? colors.danger
+              : isFocused
+              ? colors.primary
+              : colors.border,
+          },
+        ]}
+      >
+        <View style={styles.inputHeader}>
+          <View style={[styles.pill, { backgroundColor: colors.primarySoft }]}>
+            <Ionicons
+              name={isLinkMode ? 'globe-outline' : 'chatbubble-ellipses-outline'}
+              size={13}
+              color={colors.primary}
+            />
+            <Text style={[styles.pillText, { color: colors.primary }]} numberOfLines={1}>
+              {isLinkMode ? t('scan.modeLink') : t('scan.modeMessage')}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            onPress={() => {
+              const current = inputText.trim();
+              if (current) {
+                setSharedContext?.({
+                  text: current,
+                  mode: checkMode,
+                  source: intakeSource || 'manual',
+                });
+              }
+              navigation.navigate('VoiceAssistant', {
+                prefillText: current,
+                mode: checkMode,
+              });
+            }}
             style={[
-              styles.inputCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: errorMessage
-                  ? colors.danger
-                  : isFocused
-                  ? colors.primary
-                  : colors.border,
-              },
+              styles.toolBtn,
+              { backgroundColor: colors.primarySoft, borderColor: `${colors.primary}55` },
             ]}
           >
-            <View style={styles.inputHeader}>
-              <View style={[styles.pill, { backgroundColor: colors.primarySoft }]}>
-                <Ionicons
-                  name={isLinkMode ? 'globe-outline' : 'chatbubble-ellipses-outline'}
-                  size={14}
-                  color={colors.primary}
-                />
-                <Text style={[styles.pillText, { color: colors.primary }]}>
-                  {isLinkMode ? t('scan.modeLink') : t('scan.modeMessage')}
-                </Text>
-              </View>
+            <Ionicons name="mic-outline" size={13} color={colors.primary} />
+            <Text style={[styles.toolBtnText, { color: colors.primary }]} numberOfLines={1}>
+              {t('voice.voiceShortcut')}
+            </Text>
+          </TouchableOpacity>
 
-              <View style={styles.toolbarActions}>
-                <TouchableOpacity
-                  onPress={() => {
-                    const current = inputText.trim();
-                    if (current) {
-                      setSharedContext?.({
-                        text: current,
-                        mode: checkMode,
-                        source: intakeSource || 'manual',
-                      });
-                    }
-                    navigation.navigate('VoiceAssistant', {
-                      prefillText: current,
-                      mode: checkMode,
-                    });
-                  }}
-                  style={[
-                    styles.toolBtn,
-                    { backgroundColor: colors.primarySoft, borderColor: `${colors.primary}55` },
-                  ]}
-                >
-                  <Ionicons name="mic-outline" size={14} color={colors.primary} />
-                  <Text style={[styles.toolBtnText, { color: colors.primary }]}>
-                    {t('voice.voiceShortcut')}
-                  </Text>
-                </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handlePasteClipboard}
+            style={[
+              styles.toolBtn,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons name="clipboard-outline" size={13} color={colors.primary} />
+            <Text style={[styles.toolBtnText, { color: colors.primary }]} numberOfLines={1}>
+              {t('smart.checkClipboardBtn')}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-                <TouchableOpacity
-                  onPress={handlePasteClipboard}
-                  style={[
-                    styles.toolBtn,
-                    { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                  ]}
-                >
-                  <Ionicons name="clipboard-outline" size={14} color={colors.primary} />
-                  <Text style={[styles.toolBtnText, { color: colors.primary }]}>
-                    {t('smart.checkClipboardBtn')}
-                  </Text>
-                </TouchableOpacity>
+        <View
+          style={[
+            styles.inputInnerBox,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+          ]}
+        >
+          <TextInput
+            ref={inputRef}
+            value={inputText}
+            onChangeText={(val) => {
+              setInputText(val);
+              if (errorMessage) setErrorMessage('');
+            }}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            placeholder={placeholderText}
+            placeholderTextColor={colors.textMuted}
+            multiline={!isLinkMode}
+            autoCapitalize="none"
+            autoCorrect={!isLinkMode}
+            textAlignVertical="top"
+            style={[
+              styles.textInput,
+              { color: colors.text },
+              isLinkMode && styles.singleLineInput,
+            ]}
+          />
+        </View>
 
-                {inputText ? (
-                  <TouchableOpacity
-                    onPress={() => {
-                      setInputText('');
-                      setErrorMessage('');
-                      setIntakeBanner('');
-                    }}
-                    style={[
-                      styles.toolBtn,
-                      { backgroundColor: colors.dangerBg, borderColor: `${colors.danger}44` },
-                    ]}
-                  >
-                    <Ionicons name="close-circle-outline" size={14} color={colors.danger} />
-                    <Text style={[styles.toolBtnText, { color: colors.danger }]}>
-                      {t('common.clear')}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-            </View>
-
-            <TextInput
-              ref={inputRef}
-              value={inputText}
-              onChangeText={(val) => {
-                setInputText(val);
-                if (errorMessage) setErrorMessage('');
-              }}
-              onFocus={() => setIsFocused(true)}
-              onBlur={() => setIsFocused(false)}
-              placeholder={placeholderText}
-              placeholderTextColor={colors.textMuted}
-              multiline={!isLinkMode}
-              autoCapitalize="none"
-              autoCorrect={!isLinkMode}
-              textAlignVertical="top"
-              style={[
-                styles.textInput,
-                { color: colors.text },
-                isLinkMode && styles.singleLineInput,
-              ]}
-            />
-
-            <View style={[styles.inputFooter, { borderTopColor: colors.border }]}>
-              <Text style={[styles.caption, { color: colors.textMuted }]}>
-                {inputText.trim().length} characters
-              </Text>
-              <TouchableOpacity onPress={handleQrNotice}>
-                <Text style={[styles.captionLink, { color: colors.primary }]}>
-                  Have a QR code?
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <StatusBanner variant="danger" message={errorMessage} />
-
-          <View style={styles.ctaWrap}>
-            <PrimaryButton
-              title={isLinkMode ? t('scan.analyzeLink') : t('scan.analyzeMessage')}
-              icon="shield-outline"
-              onPress={handleAnalyzePress}
-            />
-          </View>
-
-          {/* Example Test Cases */}
-          <Text style={[styles.examplesHeading, { color: colors.text }]}>
-            {t('scan.examplesHeading')}
-          </Text>
-          <View style={styles.examplesWrap}>
-            {examples.map((sample) => (
+        <View style={[styles.inputFooter, { borderTopColor: colors.border }]}>
+          <View style={styles.footerLeft}>
+            <Text style={[styles.caption, { color: colors.textMuted }]}>
+              {inputText.trim().length} {t('scan.charsUnit')}
+            </Text>
+            {inputText ? (
               <TouchableOpacity
-                key={sample.label}
                 onPress={() => {
-                  setInputText(sample.text);
+                  setInputText('');
                   setErrorMessage('');
+                  setIntakeBanner('');
                 }}
                 style={[
-                  styles.exampleChip,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
+                  styles.clearInlineBtn,
+                  { backgroundColor: colors.dangerBg, borderColor: `${colors.danger}44` },
                 ]}
               >
-                <Ionicons name="flash-outline" size={13} color={colors.primary} />
-                <Text style={[styles.exampleText, { color: colors.textSecondary }]}>
-                  {sample.label}
+                <Ionicons name="close-circle-outline" size={12} color={colors.danger} />
+                <Text style={[styles.clearInlineText, { color: colors.danger }]}>
+                  {t('common.clear')}
                 </Text>
               </TouchableOpacity>
-            ))}
+            ) : null}
           </View>
+          <TouchableOpacity onPress={handleOpenQrScanner} style={styles.qrFooterLink}>
+            <Ionicons name="qr-code-outline" size={14} color={colors.primary} />
+            <Text style={[styles.captionLink, { color: colors.primary }]}>
+              {t('scan.scanQrBtn')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
 
-          <StatusBanner
-            variant="info"
-            icon="information-circle-outline"
-            message={t('scan.disclaimerNote')}
-          />
+      <StatusBanner variant="danger" message={errorMessage} style={styles.bannerGapTop} />
+
+      <View style={styles.ctaWrap}>
+        <PrimaryButton
+          title={
+            isSubmitting
+              ? t('account.pleaseWait')
+              : isLinkMode
+              ? t('scan.analyzeLink')
+              : t('scan.analyzeMessage')
+          }
+          icon="shield-checkmark-outline"
+          disabled={isSubmitting}
+          onPress={handleAnalyzePress}
+        />
+      </View>
+
+      {/* Example Test Cases */}
+      <Text style={[styles.examplesHeading, { color: colors.text }]}>
+        {t('scan.examplesHeading')}
+      </Text>
+      <View style={styles.examplesWrap}>
+        {examples.map((sample) => {
+          const isSelected = inputText.trim() === sample.text.trim();
+          return (
+            <TouchableOpacity
+              key={sample.label}
+              activeOpacity={0.85}
+              onPress={() => {
+                setInputText(sample.text);
+                setErrorMessage('');
+              }}
+              style={[
+                styles.exampleChip,
+                {
+                  backgroundColor: isSelected ? colors.primarySoft : colors.surface,
+                  borderColor: isSelected ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Ionicons name="flash-outline" size={13} color={colors.primary} />
+              <Text
+                style={[
+                  styles.exampleText,
+                  { color: isSelected ? colors.primary : colors.textSecondary },
+                ]}
+              >
+                {sample.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <StatusBanner
+        variant="info"
+        icon="information-circle-outline"
+        message={t('scan.disclaimerNote')}
+      />
     </MainLayout>
   );
 }
@@ -412,12 +482,18 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.xs,
     paddingBottom: SPACING.xl,
   },
+  modeBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: SPACING.md,
+  },
   modeTabs: {
+    flex: 1,
     flexDirection: 'row',
     borderRadius: RADIUS.md,
     borderWidth: 1,
     padding: 4,
-    marginBottom: SPACING.md,
   },
   modeTab: {
     flex: 1,
@@ -425,22 +501,63 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 10,
+    paddingHorizontal: 6,
     borderRadius: RADIUS.sm,
   },
   modeTabText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
     marginLeft: 6,
+    flexShrink: 1,
+  },
+  qrModeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 13,
+    gap: 5,
+  },
+  qrModeText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  heroBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    padding: SPACING.sm + 4,
+    marginBottom: SPACING.md,
+    gap: SPACING.sm + 2,
+  },
+  heroIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  heroTextCol: {
+    flex: 1,
   },
   heading: {
-    fontSize: 22,
+    fontSize: 19,
     fontWeight: '800',
-    marginBottom: 4,
+    marginBottom: 3,
   },
   subtext: {
-    fontSize: 13.5,
-    lineHeight: 20,
-    marginBottom: SPACING.md,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  bannerGap: {
+    marginBottom: SPACING.sm + 2,
+  },
+  bannerGapTop: {
+    marginTop: SPACING.sm + 2,
   },
   inputCard: {
     borderRadius: RADIUS.lg,
@@ -451,60 +568,89 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 6,
     marginBottom: SPACING.sm,
   },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    flexShrink: 1,
+    paddingHorizontal: 7,
     paddingVertical: 4,
     borderRadius: RADIUS.full,
   },
   pillText: {
-    fontSize: 12,
+    fontSize: 10.5,
     fontWeight: '700',
-    marginLeft: 5,
-  },
-  toolbarActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    marginLeft: 4,
+    flexShrink: 1,
   },
   toolBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    flexShrink: 1,
+    paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: RADIUS.full,
     borderWidth: 1,
   },
   toolBtnText: {
-    fontSize: 11.5,
+    fontSize: 10.5,
     fontWeight: '700',
-    marginLeft: 4,
+    marginLeft: 3,
+  },
+  footerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  clearInlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    gap: 3,
+  },
+  clearInlineText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  inputInnerBox: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.sm + 4,
+    paddingVertical: SPACING.xs + 4,
   },
   textInput: {
-    minHeight: 158,
-    maxHeight: 240,
+    minHeight: 146,
+    maxHeight: 230,
     fontSize: 15,
     lineHeight: 22,
   },
   singleLineInput: {
-    minHeight: 78,
+    minHeight: 74,
   },
   inputFooter: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: SPACING.sm,
-    paddingTop: SPACING.xs + 2,
+    paddingTop: SPACING.xs + 4,
     borderTopWidth: 1,
   },
   caption: {
     fontSize: 12,
   },
+  qrFooterLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
   captionLink: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   errorBanner: {
     flexDirection: 'row',

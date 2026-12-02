@@ -4,7 +4,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -12,7 +11,6 @@ import { Ionicons } from '@expo/vector-icons';
 import MainLayout from '../layouts/MainLayout';
 import SectionCard from '../components/SectionCard';
 import { LanguageChipGrid } from '../components/LanguageSelector';
-import { DEFAULT_API_URL } from '../services/api';
 import {
   clearHistory,
   DEFAULT_PREFERENCES,
@@ -51,8 +49,6 @@ function SettingSwitchRow({ title, subtitle, value, onValueChange, disabled = fa
 
 export default function SettingsScreen({ navigation }) {
   const [prefs, setPrefs] = useState(DEFAULT_PREFERENCES);
-  const [apiInput, setApiInput] = useState(DEFAULT_API_URL);
-  const [serverStatus, setServerStatus] = useState(null); // null | 'checking' | 'online' | 'offline'
   const {
     themeMode,
     toggleTheme,
@@ -68,7 +64,6 @@ export default function SettingsScreen({ navigation }) {
     async function load() {
       const saved = await getPreferences();
       setPrefs(saved);
-      setApiInput(saved.apiUrl || DEFAULT_API_URL);
     }
     load();
   }, []);
@@ -81,54 +76,6 @@ export default function SettingsScreen({ navigation }) {
     } else {
       await savePreferences({ [key]: value });
     }
-  }
-
-  async function handleSaveApiUrl() {
-    const cleaned = apiInput.trim().replace(/\/+$/, '');
-    if (!/^https?:\/\/.+/i.test(cleaned)) {
-      Alert.alert(
-        'Invalid Server URL',
-        'Please enter a URL starting with http:// or https:// (e.g. http://192.168.1.5:5000).'
-      );
-      return;
-    }
-
-    const updated = updatePrefs
-      ? await updatePrefs({ apiUrl: cleaned })
-      : await savePreferences({ apiUrl: cleaned });
-    if (updated) {
-      setPrefs(updated);
-      setApiInput(cleaned);
-      Alert.alert('Saved', 'Backend server URL updated.');
-    }
-  }
-
-  async function handleTestConnection() {
-    const cleaned = apiInput.trim().replace(/\/+$/, '');
-    if (!/^https?:\/\/.+/i.test(cleaned)) {
-      Alert.alert('Invalid URL', 'Enter a valid http:// or https:// URL first.');
-      return;
-    }
-
-    setServerStatus('checking');
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
-
-    try {
-      const res = await fetch(`${cleaned}/api/health`, { signal: controller.signal });
-      const data = await res.json();
-      setServerStatus(res.ok && data.ok ? 'online' : 'offline');
-    } catch {
-      setServerStatus('offline');
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  function handleResetApiUrl() {
-    setApiInput(DEFAULT_API_URL);
-    updateToggle('apiUrl', DEFAULT_API_URL);
-    setServerStatus(null);
   }
 
   function handleClearHistoryPress() {
@@ -179,82 +126,8 @@ export default function SettingsScreen({ navigation }) {
           subtitle={t('settings.saveHistorySub')}
           value={prefs.saveHistory}
           onValueChange={(val) => updateToggle('saveHistory', val)}
+          divider={false}
         />
-
-        <SettingSwitchRow
-          title={t('settings.useBackend')}
-          subtitle={t('settings.useBackendSub')}
-          value={prefs.useBackendApi}
-          onValueChange={(val) => updateToggle('useBackendApi', val)}
-        />
-
-        <View style={styles.apiBlock}>
-          <View style={styles.apiHeaderRow}>
-            <Text style={[styles.rowTitle, { color: colors.text }]}>
-              {t('settings.serverUrl')}
-            </Text>
-            {serverStatus === 'online' ? (
-              <Text style={[styles.statusBadge, { color: colors.safe }]}>Connected</Text>
-            ) : serverStatus === 'offline' ? (
-              <Text style={[styles.statusBadge, { color: colors.warning }]}>
-                Unreachable (Offline mode active)
-              </Text>
-            ) : serverStatus === 'checking' ? (
-              <Text style={[styles.statusBadge, { color: colors.primary }]}>Checking...</Text>
-            ) : null}
-          </View>
-
-          <TextInput
-            value={apiInput}
-            onChangeText={(val) => {
-              setApiInput(val);
-              if (serverStatus) setServerStatus(null);
-            }}
-            placeholder={DEFAULT_API_URL}
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={[
-              styles.urlInput,
-              {
-                backgroundColor: colors.surfaceAlt,
-                borderColor: colors.border,
-                color: colors.text,
-              },
-            ]}
-          />
-
-          <View style={styles.apiActions}>
-            <TouchableOpacity
-              style={[styles.smallBtnPrimary, { backgroundColor: colors.primaryDark }]}
-              onPress={handleSaveApiUrl}
-            >
-              <Text style={styles.smallBtnPrimaryText}>{t('settings.saveUrl')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.smallBtnSecondary,
-                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-              ]}
-              onPress={handleTestConnection}
-            >
-              <Text style={[styles.smallBtnSecondaryText, { color: colors.textSecondary }]}>
-                {t('settings.test')}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.smallBtnSecondary,
-                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-              ]}
-              onPress={handleResetApiUrl}
-            >
-              <Text style={[styles.smallBtnSecondaryText, { color: colors.textSecondary }]}>
-                {t('settings.reset')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
       </SectionCard>
 
       {/* Notification Preferences */}
@@ -404,51 +277,6 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
     marginTop: 2,
-  },
-  apiBlock: {
-    paddingTop: 2,
-  },
-  apiHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: SPACING.xs + 2,
-  },
-  statusBadge: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  urlInput: {
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    fontSize: 13,
-    paddingHorizontal: SPACING.sm + 2,
-    paddingVertical: 10,
-    marginBottom: SPACING.sm,
-  },
-  apiActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  smallBtnPrimary: {
-    borderRadius: RADIUS.sm,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  smallBtnPrimaryText: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  smallBtnSecondary: {
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  smallBtnSecondaryText: {
-    fontSize: 12.5,
-    fontWeight: '600',
   },
   dangerCard: {
     flexDirection: 'row',

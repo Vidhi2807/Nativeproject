@@ -208,6 +208,24 @@ export default function AnalysisScreen({ route, navigation }) {
           {t('scan.analyzingSub')}
         </Text>
 
+        {text.trim() ? (
+          <View
+            style={[
+              styles.snippetPill,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons
+              name={mode === 'link' ? 'link-outline' : 'chatbox-ellipses-outline'}
+              size={14}
+              color={colors.primary}
+            />
+            <Text style={[styles.snippetText, { color: colors.textSecondary }]} numberOfLines={1}>
+              {text.trim()}
+            </Text>
+          </View>
+        ) : null}
+
         <View
           style={[
             styles.stepsList,
@@ -292,7 +310,23 @@ const styles = StyleSheet.create({
   subtitle: {
     marginTop: 6,
     textAlign: 'center',
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
+  },
+  snippetPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginBottom: SPACING.md,
+    maxWidth: '100%',
+    gap: 6,
+  },
+  snippetText: {
+    fontSize: 12,
+    fontWeight: '600',
+    flexShrink: 1,
   },
   stepsList: {
     width: '100%',

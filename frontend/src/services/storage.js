@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { DEFAULT_API_URL } from './api';
 
 const HISTORY_KEY = '@scamcheck_history_v1';
 const PREFS_KEY = '@scamcheck_preferences_v1';
 const USER_KEY = '@scamcheck_user_v1';
+const SECURE_SESSION_KEY = 'scamcheck_auth_session_v1';
 const SAVED_REPORTS_KEY = '@scamcheck_saved_reports_v1';
 const NOTIFICATIONS_KEY = '@scamcheck_notifications_v1';
 const LOCAL_REPORTS_KEY = '@scamcheck_local_reports_v1';
@@ -117,12 +119,17 @@ export async function clearHistory() {
   }
 }
 
-// Load app preferences (with safe defaults)
+// Load app preferences (with safe defaults; backend endpoint stays internal)
 export async function getPreferences() {
   try {
     const raw = await AsyncStorage.getItem(PREFS_KEY);
     if (!raw) return DEFAULT_PREFERENCES;
-    return { ...DEFAULT_PREFERENCES, ...JSON.parse(raw) };
+    return {
+      ...DEFAULT_PREFERENCES,
+      ...JSON.parse(raw),
+      useBackendApi: true,
+      apiUrl: DEFAULT_API_URL,
+    };
   } catch (error) {
     console.warn('Failed to load preferences:', error.message);
     return DEFAULT_PREFERENCES;
@@ -133,7 +140,12 @@ export async function getPreferences() {
 export async function savePreferences(partialPrefs) {
   try {
     const current = await getPreferences();
-    const updated = { ...current, ...partialPrefs };
+    const updated = {
+      ...current,
+      ...partialPrefs,
+      useBackendApi: true,
+      apiUrl: DEFAULT_API_URL,
+    };
     await AsyncStorage.setItem(PREFS_KEY, JSON.stringify(updated));
     return updated;
   } catch (error) {
@@ -142,26 +154,66 @@ export async function savePreferences(partialPrefs) {
   }
 }
 
-// --- User Session Helpers ---
+// --- Secure User Session Helpers ---
 export async function getStoredUser() {
   try {
+    const secureRaw = await SecureStore.getItemAsync(SECURE_SESSION_KEY);
+    if (secureRaw) {
+      const parsed = JSON.parse(secureRaw);
+      if (parsed && parsed.email) return parsed;
+    }
+  } catch {
+    // SecureStore unavailable (e.g. web or restricted environment); fall back to AsyncStorage
+  }
+
+  try {
     const raw = await AsyncStorage.getItem(USER_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.email) return null;
+    // Migrate legacy session into SecureStore when available
+    try {
+      await SecureStore.setItemAsync(SECURE_SESSION_KEY, JSON.stringify(parsed));
+    } catch {
+      // ignore fallback migration error
+    }
+    return parsed;
   } catch {
     return null;
   }
 }
 
 export async function saveStoredUser(user) {
+  if (!user) return false;
+  const serialized = JSON.stringify(user);
+  let savedSecurely = false;
+
   try {
-    await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
+    await SecureStore.setItemAsync(SECURE_SESSION_KEY, serialized);
+    savedSecurely = true;
+  } catch {
+    savedSecurely = false;
+  }
+
+  try {
+    if (savedSecurely) {
+      await AsyncStorage.removeItem(USER_KEY);
+    } else {
+      await AsyncStorage.setItem(USER_KEY, serialized);
+    }
     return true;
   } catch {
-    return false;
+    return savedSecurely;
   }
 }
 
 export async function clearStoredUser() {
+  try {
+    await SecureStore.deleteItemAsync(SECURE_SESSION_KEY);
+  } catch {
+    // ignore if unavailable
+  }
+
   try {
     await AsyncStorage.removeItem(USER_KEY);
     return true;

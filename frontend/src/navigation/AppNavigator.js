@@ -19,6 +19,8 @@ import FeedbackScreen from '../screens/FeedbackScreen';
 import AboutScreen from '../screens/AboutScreen';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import AccountScreen from '../screens/AccountScreen';
+import AuthScreen from '../screens/AuthScreen';
+import QrScannerScreen from '../screens/QrScannerScreen';
 import VoiceAssistantScreen from '../screens/VoiceAssistantScreen';
 import SafetyTipsScreen from '../screens/SafetyTipsScreen';
 import CustomDrawerContent from '../components/CustomDrawerContent';
@@ -138,6 +140,8 @@ export default function AppNavigator() {
       <RootStack.Screen name="DrawerRoot" component={DrawerNavigator} />
       <RootStack.Screen name="Analysis" component={AnalysisScreen} />
       <RootStack.Screen name="Result" component={ResultScreen} />
+      <RootStack.Screen name="QrScanner" component={QrScannerScreen} />
+      <RootStack.Screen name="Auth" component={AuthScreen} />
     </RootStack.Navigator>
   );
 }

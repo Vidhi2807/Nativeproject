@@ -88,7 +88,6 @@ export default function HomeScreen({ navigation }) {
     user,
     prefs,
     historyStats,
-    serverHealth,
     refreshDashboardData,
     language,
     sharedContext,
@@ -191,7 +190,6 @@ export default function HomeScreen({ navigation }) {
   }
 
   const dailyTip = getDailyTip();
-  const isBackendOnline = Boolean(serverHealth?.ok);
   const displayName = user?.name || t('common.guestUser');
 
   return (
@@ -228,34 +226,6 @@ export default function HomeScreen({ navigation }) {
               color={colors.primary}
             />
           </TouchableOpacity>
-        </View>
-
-        <View
-          style={[
-            styles.statusBar,
-            {
-              backgroundColor: isBackendOnline ? colors.safeBg : colors.primarySoft,
-              borderColor: isBackendOnline ? `${colors.safe}44` : `${colors.primary}44`,
-            },
-          ]}
-        >
-          <Ionicons
-            name={isBackendOnline ? 'cloud-done-outline' : 'shield-checkmark-outline'}
-            size={16}
-            color={isBackendOnline ? colors.safe : colors.primary}
-          />
-          <Text
-            style={[
-              styles.statusText,
-              { color: isBackendOnline ? colors.safe : colors.primary },
-            ]}
-          >
-            {isBackendOnline
-              ? t('dashboard.statusOnline')
-              : prefs.useBackendApi
-              ? t('dashboard.statusOnDevice')
-              : t('dashboard.statusOffline')}
-          </Text>
         </View>
       </SectionCard>
 
@@ -302,6 +272,29 @@ export default function HomeScreen({ navigation }) {
           </Text>
         </TouchableOpacity>
       </View>
+
+      {/* Quick Scan QR Action Bar */}
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => navigation.navigate('QrScanner')}
+        style={[
+          styles.qrQuickCard,
+          { backgroundColor: colors.surface, borderColor: `${colors.primary}55` },
+        ]}
+      >
+        <View style={[styles.qrQuickIcon, { backgroundColor: colors.primarySoft }]}>
+          <Ionicons name="qr-code-outline" size={22} color={colors.primary} />
+        </View>
+        <View style={styles.qrQuickBody}>
+          <Text style={[styles.qrQuickTitle, { color: colors.text }]}>
+            {t('dashboard.quickScanQr')}
+          </Text>
+          <Text style={[styles.qrQuickSub, { color: colors.textSecondary }]}>
+            {t('dashboard.quickScanQrSub')}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+      </TouchableOpacity>
 
       {/* Smart Scam Detection: Check Clipboard & Share to ScamCheck */}
       <View style={styles.sectionHeader}>
@@ -556,7 +549,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: SPACING.sm + 2,
   },
   welcomeLeft: {
     flex: 1,
@@ -585,20 +577,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  statusBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    paddingHorizontal: SPACING.sm + 2,
-    paddingVertical: 8,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginLeft: 7,
-    flex: 1,
   },
   quickActionsRow: {
     flexDirection: 'row',
@@ -650,6 +628,33 @@ const styles = StyleSheet.create({
   },
   quickSecondarySub: {
     fontSize: 11.5,
+    marginTop: 2,
+  },
+  qrQuickCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  qrQuickIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qrQuickBody: {
+    flex: 1,
+    marginHorizontal: SPACING.sm + 2,
+  },
+  qrQuickTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  qrQuickSub: {
+    fontSize: 12,
     marginTop: 2,
   },
   sectionHeader: {
