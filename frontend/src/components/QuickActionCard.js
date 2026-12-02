@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useApp } from '../context/AppContext';
 import { COLORS, RADIUS, SPACING } from '../constants/theme';
 
 // Compact quick-action card for HomeScreen shortcuts
@@ -8,40 +9,49 @@ export default function QuickActionCard({
   icon,
   title,
   subtitle,
-  accentColor = COLORS.primary,
+  accentColor,
   active = false,
   badgeText,
   onPress,
 }) {
+  const { colors } = useApp();
+  const tint = accentColor || colors.primary;
+
   return (
     <TouchableOpacity
       activeOpacity={0.8}
       onPress={onPress}
       style={[
         styles.card,
-        active && { borderColor: accentColor, backgroundColor: COLORS.surfaceAlt },
+        { backgroundColor: colors.surface, borderColor: colors.border },
+        active && { borderColor: tint, backgroundColor: colors.surfaceAlt },
       ]}
     >
       <View style={styles.topRow}>
         <View
           style={[
             styles.iconBox,
-            { backgroundColor: `${accentColor}22` },
+            { backgroundColor: `${tint}22` },
           ]}
         >
-          <Ionicons name={icon} size={20} color={accentColor} />
+          <Ionicons name={icon} size={20} color={tint} />
         </View>
         {badgeText ? (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{badgeText}</Text>
+          <View
+            style={[
+              styles.badge,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.badgeText, { color: colors.textSecondary }]}>{badgeText}</Text>
           </View>
         ) : null}
       </View>
 
-      <Text style={styles.title} numberOfLines={1}>
+      <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
         {title}
       </Text>
-      <Text style={styles.subtitle} numberOfLines={2}>
+      <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={2}>
         {subtitle}
       </Text>
     </TouchableOpacity>

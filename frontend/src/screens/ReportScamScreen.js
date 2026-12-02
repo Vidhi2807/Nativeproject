@@ -1,19 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import ScreenContainer from '../components/ScreenContainer';
-import AppHeader from '../components/AppHeader';
+import MainLayout from '../layouts/MainLayout';
+import SectionCard from '../components/SectionCard';
+import FormInput from '../components/FormInput';
+import StatusBanner from '../components/StatusBanner';
 import PrimaryButton from '../components/PrimaryButton';
 import { submitCommunityReport } from '../services/api';
 import { getLocalReports, saveLocalReport } from '../services/storage';
@@ -163,195 +160,126 @@ export default function ReportScamScreen({ route, navigation }) {
   }
 
   return (
-    <ScreenContainer>
-      <AppHeader title={t('report.title')} subtitle={t('report.subtitle')} />
+    <MainLayout
+      title={t('report.title')}
+      subtitle={t('report.subtitle')}
+      scrollable
+      keyboardAware
+    >
+      <SectionCard>
+        <Text style={[styles.label, { color: colors.text }]}>{t('report.categoryLabel')}</Text>
+        <View style={styles.chipsWrap}>
+          {CATEGORIES.map((cat) => {
+            const active = category === cat;
+            return (
+              <TouchableOpacity
+                key={cat}
+                onPress={() => setCategory(cat)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? colors.primarySoft : colors.surfaceAlt,
+                    borderColor: active ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: active ? colors.primary : colors.textSecondary },
+                  ]}
+                >
+                  {cat}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
+        <FormInput
+          label={t('report.titleLabel')}
+          value={title}
+          onChangeText={setTitle}
+          placeholder={t('report.titlePlaceholder')}
+        />
+
+        <FormInput
+          label={t('report.messageLabel')}
+          value={suspiciousMessage}
+          onChangeText={setSuspiciousMessage}
+          placeholder={t('report.messagePlaceholder')}
+          multiline
+          minHeight={92}
+        />
+
+        <FormInput
+          label={t('report.urlLabel')}
+          value={suspiciousUrl}
+          onChangeText={setSuspiciousUrl}
+          placeholder={t('report.urlPlaceholder')}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+
+        <FormInput
+          label={t('report.notesLabel')}
+          value={notes}
+          onChangeText={setNotes}
+          placeholder={t('report.notesPlaceholder')}
+          multiline
+          minHeight={70}
+        />
+
+        <StatusBanner
+          variant="info"
+          icon="lock-closed-outline"
+          message={t('report.privacyNotice')}
+        />
+
+        <PrimaryButton
+          title={submitting ? t('report.submittingBtn') : t('report.submitBtn')}
+          icon="flag-outline"
+          disabled={submitting}
+          onPress={handleSubmit}
+        />
+      </SectionCard>
+
+      {/* Recent Submission Status */}
+      <Text style={[styles.sectionTitle, { color: colors.text }]}>
+        {t('report.statusSection')} ({submissions.length})
+      </Text>
+      {submissions.length === 0 ? (
+        <SectionCard>
+          <Text style={[styles.emptyStatusText, { color: colors.textSecondary }]}>
+            {t('report.emptyStatus')}
+          </Text>
+        </SectionCard>
+      ) : (
+        submissions.map((item) => (
           <View
+            key={String(item._id)}
             style={[
-              styles.card,
+              styles.statusCard,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={[styles.label, { color: colors.text }]}>{t('report.categoryLabel')}</Text>
-            <View style={styles.chipsWrap}>
-              {CATEGORIES.map((cat) => {
-                const active = category === cat;
-                return (
-                  <TouchableOpacity
-                    key={cat}
-                    onPress={() => setCategory(cat)}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: active ? colors.primarySoft : colors.surfaceAlt,
-                        borderColor: active ? colors.primary : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        { color: active ? colors.primary : colors.textSecondary },
-                      ]}
-                    >
-                      {cat}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <Text style={[styles.label, { color: colors.text }]}>{t('report.titleLabel')}</Text>
-            <TextInput
-              value={title}
-              onChangeText={setTitle}
-              placeholder={t('report.titlePlaceholder')}
-              placeholderTextColor={colors.textMuted}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.surfaceAlt,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-            />
-
-            <Text style={[styles.label, { color: colors.text }]}>
-              {t('report.messageLabel')}
-            </Text>
-            <TextInput
-              value={suspiciousMessage}
-              onChangeText={setSuspiciousMessage}
-              placeholder={t('report.messagePlaceholder')}
-              placeholderTextColor={colors.textMuted}
-              multiline
-              textAlignVertical="top"
-              style={[
-                styles.input,
-                styles.multiline,
-                {
-                  backgroundColor: colors.surfaceAlt,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-            />
-
-            <Text style={[styles.label, { color: colors.text }]}>
-              {t('report.urlLabel')}
-            </Text>
-            <TextInput
-              value={suspiciousUrl}
-              onChangeText={setSuspiciousUrl}
-              placeholder={t('report.urlPlaceholder')}
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.surfaceAlt,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-            />
-
-            <Text style={[styles.label, { color: colors.text }]}>
-              {t('report.notesLabel')}
-            </Text>
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              placeholder={t('report.notesPlaceholder')}
-              placeholderTextColor={colors.textMuted}
-              multiline
-              textAlignVertical="top"
-              style={[
-                styles.input,
-                styles.notesInput,
-                {
-                  backgroundColor: colors.surfaceAlt,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-            />
-
-            {/* Privacy Explanation Box */}
-            <View
-              style={[
-                styles.privacyNote,
-                { backgroundColor: colors.primarySoft, borderColor: `${colors.primary}44` },
-              ]}
-            >
-              <Ionicons name="lock-closed-outline" size={17} color={colors.primary} />
-              <Text style={[styles.privacyText, { color: colors.textSecondary }]}>
-                {t('report.privacyNotice')}
+            <View style={styles.statusTop}>
+              <Text style={[styles.statusTitle, { color: colors.text }]} numberOfLines={1}>
+                {item.title}
+              </Text>
+              <Text style={[styles.statusCat, { color: colors.primary }]}>
+                {item.category}
               </Text>
             </View>
-
-            <PrimaryButton
-              title={submitting ? t('report.submittingBtn') : t('report.submitBtn')}
-              icon="flag-outline"
-              disabled={submitting}
-              onPress={handleSubmit}
-            />
+            <View style={[styles.statusPill, { backgroundColor: colors.warningBg }]}>
+              <Text style={[styles.statusPillText, { color: colors.warning }]}>
+                {item.submissionStatus || 'Pending Review (Unverified)'}
+              </Text>
+            </View>
           </View>
-
-          {/* Recent Submission Status */}
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            {t('report.statusSection')} ({submissions.length})
-          </Text>
-          {submissions.length === 0 ? (
-            <View
-              style={[
-                styles.emptyStatus,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <Text style={[styles.emptyStatusText, { color: colors.textSecondary }]}>
-                {t('report.emptyStatus')}
-              </Text>
-            </View>
-          ) : (
-            submissions.map((item) => (
-              <View
-                key={String(item._id)}
-                style={[
-                  styles.statusCard,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <View style={styles.statusTop}>
-                  <Text style={[styles.statusTitle, { color: colors.text }]} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                  <Text style={[styles.statusCat, { color: colors.primary }]}>
-                    {item.category}
-                  </Text>
-                </View>
-                <View style={[styles.statusPill, { backgroundColor: colors.warningBg }]}>
-                  <Text style={[styles.statusPillText, { color: colors.warning }]}>
-                    {item.submissionStatus || 'Pending Review (Unverified)'}
-                  </Text>
-                </View>
-              </View>
-            ))
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </ScreenContainer>
+        ))
+      )}
+    </MainLayout>
   );
 }
 

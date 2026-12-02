@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenContainer from '../components/ScreenContainer';
-import AppHeader from '../components/AppHeader';
+import MainLayout from '../layouts/MainLayout';
 import PrimaryButton from '../components/PrimaryButton';
 import { useApp } from '../context/AppContext';
 import { getAutoSmsEligibility } from '../services/smsMonitor';
@@ -34,15 +33,13 @@ export default function HelpSupportScreen({ navigation }) {
   const smsEligibility = getAutoSmsEligibility();
 
   return (
-    <ScreenContainer>
-      <AppHeader title={t('helpScreen.title')} subtitle={t('helpScreen.subtitle')} />
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>
-          {t('helpScreen.faqTitle')}
+    <MainLayout
+      title={t('helpScreen.title')}
+      subtitle={t('helpScreen.subtitle')}
+      scrollable
+    >
+      <Text style={[styles.sectionTitle, { color: colors.text }]}>
+        {t('helpScreen.faqTitle')}
         </Text>
 
         {FAQS.map((item, idx) => {
@@ -139,8 +136,7 @@ export default function HelpSupportScreen({ navigation }) {
             onPress={() => navigation.navigate('Feedback')}
           />
         </View>
-      </ScrollView>
-    </ScreenContainer>
+    </MainLayout>
   );
 }
 

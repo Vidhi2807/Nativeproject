@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -12,10 +9,11 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenContainer from '../components/ScreenContainer';
-import AppHeader from '../components/AppHeader';
+import MainLayout from '../layouts/MainLayout';
+import SectionCard from '../components/SectionCard';
+import StatusBanner from '../components/StatusBanner';
+import VoiceAssistantCard from '../components/VoiceAssistantCard';
 import PrimaryButton from '../components/PrimaryButton';
-import VoiceWaveform from '../components/VoiceWaveform';
 import { useApp } from '../context/AppContext';
 import { useVoiceController } from '../hooks/useVoiceController';
 import { classifyInputContent } from '../services/shareIntake';
@@ -32,14 +30,7 @@ const SAMPLE_VOICE_COMMANDS = [
 ];
 
 export default function VoiceAssistantScreen({ route, navigation }) {
-  const {
-    colors,
-    language,
-    t,
-    localizeResult,
-    sharedContext,
-    latestScanResult,
-  } = useApp();
+  const { colors, language, t, localizeResult, sharedContext, latestScanResult } = useApp();
 
   const initialPrefill = route?.params?.prefillText || '';
   const [reviewText, setReviewText] = useState(initialPrefill);
@@ -48,10 +39,9 @@ export default function VoiceAssistantScreen({ route, navigation }) {
       (initialPrefill ? classifyInputContent(initialPrefill).mode : 'message')
   );
   const [commandFeedback, setCommandFeedback] = useState('');
-  const [pendingNav, setPendingNav] = useState(null); // { target, label }
+  const [pendingNav, setPendingNav] = useState(null);
 
-  const activeContextText =
-    reviewText.trim() || sharedContext?.text || '';
+  const activeContextText = reviewText.trim() || sharedContext?.text || '';
 
   const handleVoiceCommandOrText = useCallback(
     async (spoken) => {
@@ -116,7 +106,6 @@ export default function VoiceAssistantScreen({ route, navigation }) {
         return;
       }
 
-      // Otherwise user spoke message/URL text directly -> show for review & confirmation
       setVoiceState('idle');
       setReviewText(parsed.text);
       setDetectMode(parsed.mode);
@@ -160,7 +149,6 @@ export default function VoiceAssistantScreen({ route, navigation }) {
     }
   }, [transcript]);
 
-  // Stop listening & speaking whenever user leaves Voice Assistant screen
   useFocusEffect(
     useCallback(() => {
       return () => {
@@ -182,10 +170,7 @@ export default function VoiceAssistantScreen({ route, navigation }) {
   function handleAnalyzePress() {
     const clean = reviewText.trim();
     if (clean.length < 3) {
-      Alert.alert(
-        t('voice.inputRequiredTitle'),
-        t('voice.inputRequiredBody')
-      );
+      Alert.alert(t('voice.inputRequiredTitle'), t('voice.inputRequiredBody'));
       return;
     }
 
@@ -209,464 +194,210 @@ export default function VoiceAssistantScreen({ route, navigation }) {
     await speakText(summary, language);
   }
 
-  const stateBadgeLabel =
-    voiceState === 'listening'
-      ? t('voice.stateListening')
-      : voiceState === 'processing'
-      ? t('voice.stateProcessing')
-      : voiceState === 'speaking'
-      ? t('voice.stateSpeaking')
-      : t('voice.stateReady');
-
-  const stateColor =
-    voiceState === 'listening'
-      ? colors.primary
-      : voiceState === 'processing'
-      ? colors.warning
-      : voiceState === 'speaking'
-      ? colors.safe
-      : colors.textMuted;
+  const noticeText =
+    statusMessage ||
+    (!runtimeSupport.speechRecognitionAvailable || permissionDenied
+      ? runtimeSupport.isExpoGo
+        ? t('voice.expoGoNotice')
+        : t('voice.manualFallbackNotice')
+      : '');
 
   return (
-    <ScreenContainer>
-      <AppHeader title={t('voice.title')} subtitle={t('voice.subtitle')} />
-
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <MainLayout
+      title={t('voice.title')}
+      subtitle={t('voice.subtitle')}
+      scrollable
+      keyboardAware
+    >
+      <VoiceAssistantCard
+        voiceState={voiceState}
+        transcript={transcript}
+        statusMessage={statusMessage}
+        lastSpokenText={lastSpokenText}
+        hasLatestResult={Boolean(latestScanResult)}
+        onMicPress={handleMicToggle}
+        onStopListening={stopListening}
+        onCancel={cancelVoice}
+        onStopSpeaking={stopSpeaking}
+        onReplay={replayLast}
+        onReadLatest={handleReadLatestResult}
       >
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Main Microphone & Waveform Card */}
+        <StatusBanner
+          variant={permissionDenied ? 'danger' : 'info'}
+          message={noticeText}
+          style={styles.innerBanner}
+        />
+
+        <StatusBanner
+          variant="safe"
+          icon="chatbubble-ellipses-outline"
+          message={commandFeedback}
+          style={styles.innerBanner}
+        />
+
+        {pendingNav ? (
           <View
             style={[
-              styles.heroCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              styles.confirmBox,
+              { backgroundColor: colors.primarySoft, borderColor: colors.primary },
             ]}
           >
-            <View style={styles.stateRow}>
-              <View style={[styles.statePill, { backgroundColor: `${stateColor}22` }]}>
-                <View style={[styles.stateDot, { backgroundColor: stateColor }]} />
-                <Text style={[styles.stateText, { color: stateColor }]}>
-                  {stateBadgeLabel}
-                </Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleMicToggle}
-              style={[
-                styles.micCircle,
-                {
-                  backgroundColor:
-                    voiceState === 'listening' ? colors.danger : colors.primary,
-                  borderColor:
-                    voiceState === 'listening'
-                      ? `${colors.danger}55`
-                      : `${colors.primary}55`,
-                },
-              ]}
-            >
-              <Ionicons
-                name={voiceState === 'listening' ? 'mic' : 'mic-outline'}
-                size={40}
-                color="#FFFFFF"
-              />
-            </TouchableOpacity>
-
-            <Text style={[styles.speakPrompt, { color: colors.text }]}>
-              {t('voice.speakPrompt')}
+            <Text style={[styles.confirmText, { color: colors.text }]}>
+              {t('voice.confirmNavPrefix')}: {pendingNav.label}?
             </Text>
-
-            <View style={styles.waveWrap}>
-              <VoiceWaveform
-                active={voiceState === 'listening' || voiceState === 'processing' || voiceState === 'speaking'}
-                color={stateColor}
-                mode={voiceState}
-              />
-            </View>
-
-            {/* Stop Listening / Cancel / Replay / Stop Speaking Controls */}
-            <View style={styles.controlsRow}>
-              {voiceState === 'listening' ? (
-                <TouchableOpacity
-                  onPress={stopListening}
-                  style={[styles.ctrlBtn, { backgroundColor: colors.warningBg, borderColor: `${colors.warning}55` }]}
-                >
-                  <Ionicons name="stop-circle-outline" size={16} color={colors.warning} />
-                  <Text style={[styles.ctrlText, { color: colors.warning }]}>
-                    {t('voice.stopListening')}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-
-              {voiceState !== 'idle' ? (
-                <TouchableOpacity
-                  onPress={cancelVoice}
-                  style={[styles.ctrlBtn, { backgroundColor: colors.dangerBg, borderColor: `${colors.danger}55` }]}
-                >
-                  <Ionicons name="close-circle-outline" size={16} color={colors.danger} />
-                  <Text style={[styles.ctrlText, { color: colors.danger }]}>
-                    {t('common.cancel')}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-
-              {voiceState === 'speaking' ? (
-                <TouchableOpacity
-                  onPress={stopSpeaking}
-                  style={[styles.ctrlBtn, { backgroundColor: colors.dangerBg, borderColor: `${colors.danger}55` }]}
-                >
-                  <Ionicons name="volume-mute-outline" size={16} color={colors.danger} />
-                  <Text style={[styles.ctrlText, { color: colors.danger }]}>
-                    {t('voice.stopSpeaking')}
-                  </Text>
-                </TouchableOpacity>
-              ) : lastSpokenText ? (
-                <TouchableOpacity
-                  onPress={replayLast}
-                  style={[styles.ctrlBtn, { backgroundColor: colors.primarySoft, borderColor: `${colors.primary}55` }]}
-                >
-                  <Ionicons name="refresh-outline" size={16} color={colors.primary} />
-                  <Text style={[styles.ctrlText, { color: colors.primary }]}>
-                    {t('voice.replay')}
-                  </Text>
-                </TouchableOpacity>
-              ) : latestScanResult ? (
-                <TouchableOpacity
-                  onPress={handleReadLatestResult}
-                  style={[styles.ctrlBtn, { backgroundColor: colors.primarySoft, borderColor: `${colors.primary}55` }]}
-                >
-                  <Ionicons name="volume-high-outline" size={16} color={colors.primary} />
-                  <Text style={[styles.ctrlText, { color: colors.primary }]}>
-                    {t('voice.readResultBtn')}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-
-            {!runtimeSupport.speechRecognitionAvailable || permissionDenied || statusMessage ? (
-              <View
-                style={[
-                  styles.noticeBanner,
-                  {
-                    backgroundColor: permissionDenied ? colors.dangerBg : colors.surfaceAlt,
-                    borderColor: permissionDenied ? `${colors.danger}55` : colors.border,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="information-circle-outline"
-                  size={16}
-                  color={permissionDenied ? colors.danger : colors.primary}
-                />
-                <Text style={[styles.noticeText, { color: colors.textSecondary }]}>
-                  {statusMessage ||
-                    (runtimeSupport.isExpoGo
-                      ? t('voice.expoGoNotice')
-                      : t('voice.manualFallbackNotice'))}
-                </Text>
-              </View>
-            ) : null}
-
-            {commandFeedback ? (
-              <View
-                style={[
-                  styles.noticeBanner,
-                  { backgroundColor: colors.safeBg, borderColor: `${colors.safe}44` },
-                ]}
-              >
-                <Ionicons name="chatbubble-ellipses-outline" size={15} color={colors.safe} />
-                <Text style={[styles.noticeText, { color: colors.text }]}>
-                  {commandFeedback}
-                </Text>
-              </View>
-            ) : null}
-
-            {/* Confirmation prompt for navigation voice commands */}
-            {pendingNav ? (
-              <View
-                style={[
-                  styles.confirmBox,
-                  { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-                ]}
-              >
-                <Text style={[styles.confirmText, { color: colors.text }]}>
-                  {t('voice.confirmNavPrefix')}: {pendingNav.label}?
-                </Text>
-                <View style={styles.confirmActions}>
-                  <TouchableOpacity
-                    onPress={() => {
-                      const target = pendingNav.target;
-                      setPendingNav(null);
-                      navigation.navigate(target);
-                    }}
-                    style={[styles.confirmBtn, { backgroundColor: colors.primaryDark }]}
-                  >
-                    <Text style={styles.confirmBtnText}>{t('voice.confirmBtn')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => setPendingNav(null)}
-                    style={[styles.confirmBtn, { backgroundColor: colors.surfaceAlt }]}
-                  >
-                    <Text style={[styles.confirmCancelText, { color: colors.textSecondary }]}>
-                      {t('common.cancel')}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : null}
-          </View>
-
-          {/* Shared Context Helper if user arrived after Share or Check Clipboard */}
-          {sharedContext?.text && !reviewText ? (
-            <TouchableOpacity
-              onPress={() => {
-                setReviewText(sharedContext.text);
-                setDetectMode(sharedContext.mode || 'message');
-                setCommandFeedback(t('voice.contextLoaded'));
-              }}
-              style={[
-                styles.sharedHelperCard,
-                { backgroundColor: colors.primarySoft, borderColor: `${colors.primary}55` },
-              ]}
-            >
-              <Ionicons name="share-social-outline" size={18} color={colors.primary} />
-              <Text style={[styles.sharedHelperText, { color: colors.text }]} numberOfLines={2}>
-                {t('voice.useSharedPrefix')}: "{sharedContext.text}"
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-
-          {/* Recognized / Editable Message Review Box */}
-          <View
-            style={[
-              styles.editorCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.editorTop}>
-              <Text style={[styles.editorLabel, { color: colors.text }]}>
-                {t('voice.recognizedLabel')}
-              </Text>
-              <View style={styles.modeSwitchRow}>
-                <TouchableOpacity
-                  onPress={() => setDetectMode('message')}
-                  style={[
-                    styles.miniModePill,
-                    {
-                      backgroundColor:
-                        detectMode === 'message' ? colors.primarySoft : colors.surfaceAlt,
-                      borderColor: detectMode === 'message' ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: '700',
-                      color: detectMode === 'message' ? colors.primary : colors.textSecondary,
-                    }}
-                  >
-                    {t('scan.tabMessage')}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => setDetectMode('link')}
-                  style={[
-                    styles.miniModePill,
-                    {
-                      backgroundColor:
-                        detectMode === 'link' ? colors.primarySoft : colors.surfaceAlt,
-                      borderColor: detectMode === 'link' ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: '700',
-                      color: detectMode === 'link' ? colors.primary : colors.textSecondary,
-                    }}
-                  >
-                    {t('scan.tabLink')}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <TextInput
-              value={reviewText}
-              onChangeText={setReviewText}
-              placeholder={t('voice.textPlaceholder')}
-              placeholderTextColor={colors.textMuted}
-              multiline
-              textAlignVertical="top"
-              style={[
-                styles.textInput,
-                {
-                  backgroundColor: colors.surfaceAlt,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-            />
-
-            <PrimaryButton
-              title={
-                detectMode === 'link'
-                  ? t('scan.analyzeLink')
-                  : t('scan.analyzeMessage')
-              }
-              icon="shield-checkmark-outline"
-              onPress={handleAnalyzePress}
-            />
-          </View>
-
-          {/* Safe Example Voice Commands */}
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            {t('voice.commandsTitle')}
-          </Text>
-          <View style={styles.chipsWrap}>
-            {SAMPLE_VOICE_COMMANDS.map((cmd) => (
+            <View style={styles.confirmActions}>
               <TouchableOpacity
-                key={cmd}
-                onPress={() => handleVoiceCommandOrText(cmd)}
-                style={[
-                  styles.cmdChip,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
+                onPress={() => {
+                  const target = pendingNav.target;
+                  setPendingNav(null);
+                  navigation.navigate(target);
+                }}
+                style={[styles.confirmBtn, { backgroundColor: colors.primaryDark }]}
               >
-                <Ionicons name="mic-outline" size={13} color={colors.primary} />
-                <Text style={[styles.cmdChipText, { color: colors.textSecondary }]}>
-                  "{cmd}"
+                <Text style={styles.confirmBtnText}>{t('voice.confirmBtn')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setPendingNav(null)}
+                style={[styles.confirmBtn, { backgroundColor: colors.surfaceAlt }]}
+              >
+                <Text style={[styles.confirmCancelText, { color: colors.textSecondary }]}>
+                  {t('common.cancel')}
                 </Text>
               </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* Privacy Disclosure */}
-          <View
-            style={[
-              styles.privacyCard,
-              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="lock-closed-outline" size={18} color={colors.safe} />
-            <View style={styles.privacyBody}>
-              <Text style={[styles.privacyTitle, { color: colors.text }]}>
-                {t('voice.privacyTitle')}
-              </Text>
-              <Text style={[styles.privacyText, { color: colors.textSecondary }]}>
-                {t('voice.privacyBody')}
-              </Text>
             </View>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </ScreenContainer>
+        ) : null}
+      </VoiceAssistantCard>
+
+      {sharedContext?.text && !reviewText ? (
+        <TouchableOpacity
+          onPress={() => {
+            setReviewText(sharedContext.text);
+            setDetectMode(sharedContext.mode || 'message');
+            setCommandFeedback(t('voice.contextLoaded'));
+          }}
+          style={[
+            styles.sharedHelperCard,
+            { backgroundColor: colors.primarySoft, borderColor: `${colors.primary}55` },
+          ]}
+        >
+          <Ionicons name="share-social-outline" size={18} color={colors.primary} />
+          <Text style={[styles.sharedHelperText, { color: colors.text }]} numberOfLines={2}>
+            {t('voice.useSharedPrefix')}: "{sharedContext.text}"
+          </Text>
+        </TouchableOpacity>
+      ) : null}
+
+      <SectionCard>
+        <View style={styles.editorTop}>
+          <Text style={[styles.editorLabel, { color: colors.text }]}>
+            {t('voice.recognizedLabel')}
+          </Text>
+          <View style={styles.modeSwitchRow}>
+            {[
+              { id: 'message', label: t('scan.tabMessage') },
+              { id: 'link', label: t('scan.tabLink') },
+            ].map((m) => {
+              const active = detectMode === m.id;
+              return (
+                <TouchableOpacity
+                  key={m.id}
+                  onPress={() => setDetectMode(m.id)}
+                  style={[
+                    styles.miniModePill,
+                    {
+                      backgroundColor: active ? colors.primarySoft : colors.surfaceAlt,
+                      borderColor: active ? colors.primary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: '700',
+                      color: active ? colors.primary : colors.textSecondary,
+                    }}
+                  >
+                    {m.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <TextInput
+          value={reviewText}
+          onChangeText={setReviewText}
+          placeholder={t('voice.textPlaceholder')}
+          placeholderTextColor={colors.textMuted}
+          multiline
+          textAlignVertical="top"
+          style={[
+            styles.textInput,
+            {
+              backgroundColor: colors.surfaceAlt,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+        />
+
+        <PrimaryButton
+          title={detectMode === 'link' ? t('scan.analyzeLink') : t('scan.analyzeMessage')}
+          icon="shield-checkmark-outline"
+          onPress={handleAnalyzePress}
+        />
+      </SectionCard>
+
+      <Text style={[styles.sectionTitle, { color: colors.text }]}>
+        {t('voice.commandsTitle')}
+      </Text>
+      <View style={styles.chipsWrap}>
+        {SAMPLE_VOICE_COMMANDS.map((cmd) => (
+          <TouchableOpacity
+            key={cmd}
+            onPress={() => handleVoiceCommandOrText(cmd)}
+            style={[
+              styles.cmdChip,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons name="mic-outline" size={13} color={colors.primary} />
+            <Text style={[styles.cmdChipText, { color: colors.textSecondary }]}>
+              "{cmd}"
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <SectionCard backgroundColor={colors.surfaceAlt} style={styles.privacyCard}>
+        <Ionicons name="lock-closed-outline" size={18} color={colors.safe} />
+        <View style={styles.privacyBody}>
+          <Text style={[styles.privacyTitle, { color: colors.text }]}>
+            {t('voice.privacyTitle')}
+          </Text>
+          <Text style={[styles.privacyText, { color: colors.textSecondary }]}>
+            {t('voice.privacyBody')}
+          </Text>
+        </View>
+      </SectionCard>
+    </MainLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  scrollContent: {
-    paddingTop: SPACING.xs,
-    paddingBottom: SPACING.xl,
-  },
-  heroCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    padding: SPACING.md,
-    alignItems: 'center',
-    marginBottom: SPACING.md,
-  },
-  stateRow: {
+  innerBanner: {
     width: '100%',
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginBottom: SPACING.xs,
-  },
-  statePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.full,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    gap: 6,
-  },
-  stateDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  stateText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  micCircle: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    borderWidth: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: SPACING.sm,
-  },
-  speakPrompt: {
-    fontSize: 15,
-    fontWeight: '700',
-    textAlign: 'center',
+    marginBottom: 0,
     marginTop: 4,
-  },
-  waveWrap: {
-    marginVertical: SPACING.sm,
-  },
-  controlsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-    marginTop: 4,
-  },
-  ctrlBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    gap: 5,
-  },
-  ctrlText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  noticeBanner: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    padding: SPACING.sm + 2,
-    marginTop: SPACING.sm + 2,
-    gap: 8,
-  },
-  noticeText: {
-    flex: 1,
-    fontSize: 12.5,
-    lineHeight: 18,
   },
   confirmBox: {
     width: '100%',
     borderRadius: RADIUS.md,
     borderWidth: 1,
     padding: SPACING.sm + 2,
-    marginTop: SPACING.sm,
+    marginTop: 4,
   },
   confirmText: {
     fontSize: 13.5,
@@ -704,12 +435,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12.5,
     fontWeight: '600',
-  },
-  editorCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
   },
   editorTop: {
     flexDirection: 'row',
@@ -768,9 +493,6 @@ const styles = StyleSheet.create({
   privacyCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    padding: SPACING.md,
     gap: 8,
   },
   privacyBody: {

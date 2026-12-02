@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   ScrollView,
@@ -85,7 +85,7 @@ export default function ResultScreen({ route, navigation }) {
     autoSpeak = false,
   } = route.params || {};
   const { colors, language, isReportSaved, toggleSaveReport, t, localizeResult } = useApp();
-  const analysis = localizeResult(rawAnalysis);
+  const analysis = useMemo(() => localizeResult(rawAnalysis), [localizeResult, rawAnalysis]);
 
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [ttsNotice, setTtsNotice] = useState('');

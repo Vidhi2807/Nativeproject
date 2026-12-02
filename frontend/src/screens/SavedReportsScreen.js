@@ -1,8 +1,8 @@
 import React from 'react';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenContainer from '../components/ScreenContainer';
-import AppHeader from '../components/AppHeader';
+import MainLayout from '../layouts/MainLayout';
+import EmptyStateCard from '../components/EmptyStateCard';
 import { useApp } from '../context/AppContext';
 import { RADIUS, SPACING } from '../constants/theme';
 
@@ -10,32 +10,21 @@ export default function SavedReportsScreen({ navigation }) {
   const { colors, savedReports, toggleSaveReport, t, localizeResult } = useApp();
 
   return (
-    <ScreenContainer>
-      <AppHeader
-        title={t('saved.title')}
-        subtitle={`${t('saved.subtitlePrefix')} (${savedReports.length})`}
-      />
-
+    <MainLayout
+      title={t('saved.title')}
+      subtitle={`${t('saved.subtitlePrefix')} (${savedReports.length})`}
+    >
       <FlatList
         data={savedReports}
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
-          <View
-            style={[
-              styles.emptyCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="bookmark-outline" size={38} color={colors.primary} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              {t('saved.emptyTitle')}
-            </Text>
-            <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>
-              {t('saved.emptyBody')}
-            </Text>
-          </View>
+          <EmptyStateCard
+            icon="bookmark-outline"
+            title={t('saved.emptyTitle')}
+            message={t('saved.emptyBody')}
+          />
         }
         renderItem={({ item }) => {
           const localized = localizeResult(item.analysis);
@@ -81,7 +70,7 @@ export default function SavedReportsScreen({ navigation }) {
           );
         }}
       />
-    </ScreenContainer>
+    </MainLayout>
   );
 }
 
@@ -113,22 +102,5 @@ const styles = StyleSheet.create({
   },
   dateText: {
     fontSize: 11.5,
-  },
-  emptyCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    padding: SPACING.xl,
-    alignItems: 'center',
-    marginTop: SPACING.md,
-  },
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    marginTop: SPACING.sm,
-  },
-  emptyBody: {
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 6,
   },
 });

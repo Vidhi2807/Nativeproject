@@ -8,8 +8,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenContainer from '../components/ScreenContainer';
-import AppHeader from '../components/AppHeader';
+import MainLayout from '../layouts/MainLayout';
+import EmptyStateCard from '../components/EmptyStateCard';
 import { useApp } from '../context/AppContext';
 import {
   getExpoNotificationSupportStatus,
@@ -64,33 +64,32 @@ export default function NotificationsScreen() {
   }
 
   return (
-    <ScreenContainer>
-      <AppHeader
-        title={t('notifications.title')}
-        subtitle={`${unreadCount} ${t('notifications.unreadSuffix')}`}
-        rightAction={
-          notifications.length > 0 ? (
-            <View style={styles.headerActions}>
-              <TouchableOpacity
-                onPress={markNotificationsRead}
-                style={[styles.smallBtn, { backgroundColor: colors.primarySoft }]}
-              >
-                <Text style={[styles.smallBtnText, { color: colors.primary }]}>
-                  {t('notifications.readAll')}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={clearAllNotifications}
-                style={[styles.smallBtn, { backgroundColor: colors.dangerBg }]}
-              >
-                <Text style={[styles.smallBtnText, { color: colors.danger }]}>
-                  {t('notifications.clear')}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ) : undefined
-        }
-      />
+    <MainLayout
+      title={t('notifications.title')}
+      subtitle={`${unreadCount} ${t('notifications.unreadSuffix')}`}
+      rightAction={
+        notifications.length > 0 ? (
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              onPress={markNotificationsRead}
+              style={[styles.smallBtn, { backgroundColor: colors.primarySoft }]}
+            >
+              <Text style={[styles.smallBtnText, { color: colors.primary }]}>
+                {t('notifications.readAll')}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={clearAllNotifications}
+              style={[styles.smallBtn, { backgroundColor: colors.dangerBg }]}
+            >
+              <Text style={[styles.smallBtnText, { color: colors.danger }]}>
+                {t('notifications.clear')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : undefined
+      }
+    >
 
       {/* Category Filter Chips */}
       <ScrollView
@@ -177,20 +176,12 @@ export default function NotificationsScreen() {
           </View>
         }
         ListEmptyComponent={
-          <View
-            style={[
-              styles.emptyCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="notifications-off-outline" size={38} color={colors.textMuted} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              {t('notifications.emptyTitle')}
-            </Text>
-            <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>
-              {t('notifications.emptyBody')}
-            </Text>
-          </View>
+          <EmptyStateCard
+            icon="notifications-off-outline"
+            iconColor={colors.textMuted}
+            title={t('notifications.emptyTitle')}
+            message={t('notifications.emptyBody')}
+          />
         }
         renderItem={({ item }) => {
           const accent =
@@ -258,7 +249,7 @@ export default function NotificationsScreen() {
           );
         }}
       />
-    </ScreenContainer>
+    </MainLayout>
   );
 }
 

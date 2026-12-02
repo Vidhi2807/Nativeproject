@@ -1,18 +1,15 @@
 import React, { useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenContainer from '../components/ScreenContainer';
-import AppHeader from '../components/AppHeader';
+import MainLayout from '../layouts/MainLayout';
+import SectionCard from '../components/SectionCard';
+import FormInput from '../components/FormInput';
 import PrimaryButton from '../components/PrimaryButton';
 import { loginUserAccount, registerUserAccount } from '../services/api';
 import { useApp } from '../context/AppContext';
@@ -92,189 +89,144 @@ export default function AccountScreen() {
 
   if (user) {
     return (
-      <ScreenContainer>
-        <AppHeader title={t('account.myAccountTitle')} subtitle={t('account.myAccountSub')} />
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+      <MainLayout
+        title={t('account.myAccountTitle')}
+        subtitle={t('account.myAccountSub')}
+        scrollable
+      >
+        <SectionCard style={styles.profileCard}>
+          <View style={[styles.avatar, { backgroundColor: colors.primarySoft }]}>
+            <Ionicons name="person" size={34} color={colors.primary} />
+          </View>
+          <Text style={[styles.userName, { color: colors.text }]}>{user.name}</Text>
+          <Text style={[styles.userEmail, { color: colors.textSecondary }]}>
+            {user.email}
+          </Text>
+
           <View
             style={[
-              styles.profileCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              styles.statsBox,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
             ]}
           >
-            <View style={[styles.avatar, { backgroundColor: colors.primarySoft }]}>
-              <Ionicons name="person" size={34} color={colors.primary} />
-            </View>
-            <Text style={[styles.userName, { color: colors.text }]}>{user.name}</Text>
-            <Text style={[styles.userEmail, { color: colors.textSecondary }]}>
-              {user.email}
+            <Text style={[styles.statsValue, { color: colors.primary }]}>
+              {historyStats.totalScans}
             </Text>
-
-            <View
-              style={[
-                styles.statsBox,
-                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-              ]}
-            >
-              <Text style={[styles.statsValue, { color: colors.primary }]}>
-                {historyStats.totalScans}
-              </Text>
-              <Text style={[styles.statsLabel, { color: colors.textSecondary }]}>
-                {t('account.deviceScansLabel')}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              onPress={logoutUser}
-              style={[
-                styles.logoutBtn,
-                { backgroundColor: colors.dangerBg, borderColor: `${colors.danger}44` },
-              ]}
-            >
-              <Ionicons name="log-out-outline" size={18} color={colors.danger} />
-              <Text style={[styles.logoutText, { color: colors.danger }]}>{t('nav.logout')}</Text>
-            </TouchableOpacity>
+            <Text style={[styles.statsLabel, { color: colors.textSecondary }]}>
+              {t('account.deviceScansLabel')}
+            </Text>
           </View>
-        </ScrollView>
-      </ScreenContainer>
+
+          <TouchableOpacity
+            onPress={logoutUser}
+            style={[
+              styles.logoutBtn,
+              { backgroundColor: colors.dangerBg, borderColor: `${colors.danger}44` },
+            ]}
+          >
+            <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+            <Text style={[styles.logoutText, { color: colors.danger }]}>{t('nav.logout')}</Text>
+          </TouchableOpacity>
+        </SectionCard>
+      </MainLayout>
     );
   }
 
   return (
-    <ScreenContainer>
-      <AppHeader title={t('account.loginTitle')} subtitle={t('account.loginSub')} />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
+    <MainLayout
+      title={t('account.loginTitle')}
+      subtitle={t('account.loginSub')}
+      scrollable
+      keyboardAware
+    >
+      <SectionCard>
+        <View
+          style={[
+            styles.tabsRow,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+          ]}
         >
-          <View
+          <TouchableOpacity
+            onPress={() => setAuthMode('login')}
             style={[
-              styles.card,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              styles.tabBtn,
+              authMode === 'login' && { backgroundColor: colors.primarySoft },
             ]}
           >
-            <View
+            <Text
               style={[
-                styles.tabsRow,
-                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                styles.tabText,
+                { color: authMode === 'login' ? colors.primary : colors.textSecondary },
               ]}
             >
-              <TouchableOpacity
-                onPress={() => setAuthMode('login')}
-                style={[
-                  styles.tabBtn,
-                  authMode === 'login' && { backgroundColor: colors.primarySoft },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.tabText,
-                    { color: authMode === 'login' ? colors.primary : colors.textSecondary },
-                  ]}
-                >
-                  {t('account.loginTab')}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => setAuthMode('register')}
-                style={[
-                  styles.tabBtn,
-                  authMode === 'register' && { backgroundColor: colors.primarySoft },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.tabText,
-                    { color: authMode === 'register' ? colors.primary : colors.textSecondary },
-                  ]}
-                >
-                  {t('account.registerTab')}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {authMode === 'register' ? (
-              <>
-                <Text style={[styles.label, { color: colors.text }]}>{t('account.nameLabel')}</Text>
-                <TextInput
-                  value={name}
-                  onChangeText={setName}
-                  placeholder={t('account.namePlaceholder')}
-                  placeholderTextColor={colors.textMuted}
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: colors.surfaceAlt,
-                      borderColor: colors.border,
-                      color: colors.text,
-                    },
-                  ]}
-                />
-              </>
-            ) : null}
-
-            <Text style={[styles.label, { color: colors.text }]}>{t('account.emailLabel')}</Text>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              placeholder="student@example.com"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.surfaceAlt,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-            />
-
-            <Text style={[styles.label, { color: colors.text }]}>{t('account.passwordLabel')}</Text>
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder={t('account.passwordPlaceholder')}
-              placeholderTextColor={colors.textMuted}
-              secureTextEntry
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.surfaceAlt,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-            />
-
-            <View style={styles.submitWrap}>
-              <PrimaryButton
-                title={
-                  loading
-                    ? t('account.pleaseWait')
-                    : authMode === 'register'
-                    ? t('account.createAccountBtn')
-                    : t('account.signInBtn')
-                }
-                icon="person-outline"
-                disabled={loading}
-                onPress={handleSubmit}
-              />
-            </View>
-
-            <Text style={[styles.guestNote, { color: colors.textMuted }]}>
-              {t('account.guestNote')}
+              {t('account.loginTab')}
             </Text>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </ScreenContainer>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => setAuthMode('register')}
+            style={[
+              styles.tabBtn,
+              authMode === 'register' && { backgroundColor: colors.primarySoft },
+            ]}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                { color: authMode === 'register' ? colors.primary : colors.textSecondary },
+              ]}
+            >
+              {t('account.registerTab')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {authMode === 'register' ? (
+          <FormInput
+            label={t('account.nameLabel')}
+            value={name}
+            onChangeText={setName}
+            placeholder={t('account.namePlaceholder')}
+          />
+        ) : null}
+
+        <FormInput
+          label={t('account.emailLabel')}
+          value={email}
+          onChangeText={setEmail}
+          placeholder="student@example.com"
+          autoCapitalize="none"
+          keyboardType="email-address"
+        />
+
+        <FormInput
+          label={t('account.passwordLabel')}
+          value={password}
+          onChangeText={setPassword}
+          placeholder={t('account.passwordPlaceholder')}
+          secureTextEntry
+        />
+
+        <View style={styles.submitWrap}>
+          <PrimaryButton
+            title={
+              loading
+                ? t('account.pleaseWait')
+                : authMode === 'register'
+                ? t('account.createAccountBtn')
+                : t('account.signInBtn')
+            }
+            icon="person-outline"
+            disabled={loading}
+            onPress={handleSubmit}
+          />
+        </View>
+
+        <Text style={[styles.guestNote, { color: colors.textMuted }]}>
+          {t('account.guestNote')}
+        </Text>
+      </SectionCard>
+    </MainLayout>
   );
 }
 

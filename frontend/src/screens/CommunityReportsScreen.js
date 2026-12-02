@@ -11,8 +11,9 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenContainer from '../components/ScreenContainer';
-import AppHeader from '../components/AppHeader';
+import MainLayout from '../layouts/MainLayout';
+import EmptyStateCard from '../components/EmptyStateCard';
+import StatusBanner from '../components/StatusBanner';
 import {
   fetchCommunityReports,
   fetchCommunitySummary,
@@ -122,20 +123,19 @@ export default function CommunityReportsScreen({ navigation }) {
   ];
 
   return (
-    <ScreenContainer>
-      <AppHeader
-        title={t('community.title')}
-        subtitle={t('community.subtitle')}
-        rightAction={
-          <TouchableOpacity
-            onPress={() => navigation.navigate('ReportScam')}
-            style={[styles.addBtn, { backgroundColor: colors.primarySoft }]}
-          >
-            <Ionicons name="add" size={18} color={colors.primary} />
-            <Text style={[styles.addBtnText, { color: colors.primary }]}>{t('community.reportBtn')}</Text>
-          </TouchableOpacity>
-        }
-      />
+    <MainLayout
+      title={t('community.title')}
+      subtitle={t('community.subtitle')}
+      rightAction={
+        <TouchableOpacity
+          onPress={() => navigation.navigate('ReportScam')}
+          style={[styles.addBtn, { backgroundColor: colors.primarySoft }]}
+        >
+          <Ionicons name="add" size={18} color={colors.primary} />
+          <Text style={[styles.addBtnText, { color: colors.primary }]}>{t('community.reportBtn')}</Text>
+        </TouchableOpacity>
+      }
+    >
 
       <FlatList
         data={visibleReports}
@@ -151,18 +151,7 @@ export default function CommunityReportsScreen({ navigation }) {
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
           <View>
-            {/* Unverified Disclaimer Banner */}
-            <View
-              style={[
-                styles.unverifiedBanner,
-                { backgroundColor: colors.warningBg, borderColor: `${colors.warning}55` },
-              ]}
-            >
-              <Ionicons name="warning-outline" size={18} color={colors.warning} />
-              <Text style={[styles.unverifiedText, { color: colors.text }]}>
-                {t('community.unverifiedBanner')}
-              </Text>
-            </View>
+            <StatusBanner variant="warning" message={t('community.unverifiedBanner')} />
 
             {/* Safety Alerts & Category Counts */}
             <View
@@ -276,26 +265,13 @@ export default function CommunityReportsScreen({ navigation }) {
           </View>
         }
         ListEmptyComponent={
-          <View
-            style={[
-              styles.emptyCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="people-outline" size={38} color={colors.primary} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              {t('community.emptyTitle')}
-            </Text>
-            <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>
-              {t('community.emptyBody')}
-            </Text>
-            <TouchableOpacity
-              onPress={() => navigation.navigate('ReportScam')}
-              style={[styles.reportCta, { backgroundColor: colors.primaryDark }]}
-            >
-              <Text style={styles.reportCtaText}>{t('report.title')}</Text>
-            </TouchableOpacity>
-          </View>
+          <EmptyStateCard
+            icon="people-outline"
+            title={t('community.emptyTitle')}
+            message={t('community.emptyBody')}
+            actionLabel={t('report.title')}
+            onAction={() => navigation.navigate('ReportScam')}
+          />
         }
         renderItem={({ item }) => (
           <View
@@ -380,7 +356,7 @@ export default function CommunityReportsScreen({ navigation }) {
           </View>
         )}
       />
-    </ScreenContainer>
+    </MainLayout>
   );
 }
 

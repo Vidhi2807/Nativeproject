@@ -20,6 +20,7 @@ import AboutScreen from '../screens/AboutScreen';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import AccountScreen from '../screens/AccountScreen';
 import VoiceAssistantScreen from '../screens/VoiceAssistantScreen';
+import SafetyTipsScreen from '../screens/SafetyTipsScreen';
 import CustomDrawerContent from '../components/CustomDrawerContent';
 import { useApp } from '../context/AppContext';
 
@@ -30,6 +31,7 @@ const Tab = createBottomTabNavigator();
 const TAB_ICONS = {
   Home: { active: 'home', inactive: 'home-outline' },
   History: { active: 'time', inactive: 'time-outline' },
+  SafetyTips: { active: 'shield-checkmark', inactive: 'shield-checkmark-outline' },
   Settings: { active: 'settings', inactive: 'settings-outline' },
 };
 
@@ -50,8 +52,9 @@ function MainTabsNavigator() {
         },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
+        tabBarAllowFontScaling: false,
         tabBarLabelStyle: {
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: '600',
         },
         tabBarIcon: ({ focused, color, size }) => {
@@ -70,6 +73,11 @@ function MainTabsNavigator() {
         name="History"
         component={HistoryScreen}
         options={{ tabBarLabel: t('nav.history') }}
+      />
+      <Tab.Screen
+        name="SafetyTips"
+        component={SafetyTipsScreen}
+        options={{ tabBarLabel: t('nav.safetyTips') }}
       />
       <Tab.Screen
         name="Settings"

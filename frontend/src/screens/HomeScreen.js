@@ -1,27 +1,22 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback } from 'react';
 import {
-  Alert,
-  Modal,
-  Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenContainer from '../components/ScreenContainer';
-import AppHeader from '../components/AppHeader';
+import MainLayout from '../layouts/MainLayout';
+import SectionCard from '../components/SectionCard';
+import { DashboardLanguageSwitcher } from '../components/LanguageSelector';
+import SmartDetectionCard from '../components/SmartDetectionCard';
+import VoiceAssistantCard from '../components/VoiceAssistantCard';
 import { useApp } from '../context/AppContext';
-import { LANGUAGES } from '../i18n';
-import { classifyInputContent } from '../services/shareIntake';
-import { getShareRuntimeSupport } from '../services/shareRuntime';
+import { useClipboardCheck } from '../hooks/useClipboardCheck';
 import { useVoiceController } from '../hooks/useVoiceController';
 import { buildSpokenResultSummary, parseVoiceCommand } from '../services/voiceCommands';
-import VoiceWaveform from '../components/VoiceWaveform';
 import { RADIUS, SPACING } from '../constants/theme';
 
 const DAILY_AWARENESS_TIPS = [
@@ -96,14 +91,13 @@ export default function HomeScreen({ navigation }) {
     serverHealth,
     refreshDashboardData,
     language,
-    setLanguage,
     sharedContext,
-    setSharedContext,
     latestScanResult,
     t,
     localizeResult,
   } = useApp();
-  const [langModalVisible, setLangModalVisible] = useState(false);
+
+  const { readAndClassifyClipboard } = useClipboardCheck();
 
   const handleDashboardVoiceResult = useCallback(
     async (spoken) => {
@@ -130,11 +124,7 @@ export default function HomeScreen({ navigation }) {
 
       if (parsed.type === 'navigate') {
         setVoiceState('idle');
-        if (!parsed.requiresConfirm) {
-          navigation.navigate(parsed.target);
-        } else {
-          navigation.navigate('VoiceAssistant');
-        }
+        navigation.navigate(parsed.requiresConfirm ? 'VoiceAssistant' : parsed.target);
         return;
       }
 
@@ -187,798 +177,381 @@ export default function HomeScreen({ navigation }) {
     }, [refreshDashboardData, cancelDashVoice])
   );
 
+  async function handleDashboardClipboardCheck() {
+    const classified = await readAndClassifyClipboard();
+    if (!classified) return;
+
+    const targetScreen = classified.mode === 'link' ? 'ScanLink' : 'ScanMessage';
+    navigation.navigate(targetScreen, {
+      mode: classified.mode,
+      prefillText: classified.text,
+      intakeSource: 'clipboard',
+      intakeId: Date.now(),
+    });
+  }
+
   const dailyTip = getDailyTip();
   const isBackendOnline = Boolean(serverHealth?.ok);
   const displayName = user?.name || t('common.guestUser');
-  const activeLang = LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
-  const activeLangDisplay =
-    activeLang.englishName && activeLang.englishName !== activeLang.nativeLabel
-      ? `${activeLang.nativeLabel} • ${activeLang.englishName}`
-      : activeLang.nativeLabel;
-  const shareSupport = getShareRuntimeSupport();
-
-  async function handleDashboardClipboardCheck() {
-    try {
-      const clipText = await Clipboard.getStringAsync();
-      const classified = classifyInputContent(clipText);
-      if (!classified.ok) {
-        Alert.alert(t('smart.clipboardEmptyTitle'), t('smart.clipboardEmptyBody'));
-        return;
-      }
-
-      setSharedContext?.({
-        text: classified.text,
-        mode: classified.mode,
-        source: 'clipboard',
-      });
-
-      const targetScreen = classified.mode === 'link' ? 'ScanLink' : 'ScanMessage';
-      navigation.navigate(targetScreen, {
-        mode: classified.mode,
-        prefillText: classified.text,
-        intakeSource: 'clipboard',
-        intakeId: Date.now(),
-      });
-    } catch {
-      Alert.alert(t('smart.clipboardErrorTitle'), t('smart.clipboardErrorBody'));
-    }
-  }
 
   return (
-    <ScreenContainer>
-      <AppHeader
-        title={t('dashboard.title')}
-        subtitle={t('dashboard.subtitle')}
-      />
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {/* Welcome & Profile Card */}
-        <View
-          style={[
-            styles.welcomeCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <View style={styles.welcomeTop}>
-            <View style={styles.welcomeLeft}>
-              <Text style={[styles.greeting, { color: colors.primary }]}>
-                {getGreeting(t)}
-              </Text>
-              <Text style={[styles.welcomeName, { color: colors.text }]} numberOfLines={1}>
-                {t('dashboard.welcome')}, {displayName}
-              </Text>
-              <Text style={[styles.welcomeSub, { color: colors.textSecondary }]}>
-                {t('dashboard.welcomeSub')}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              onPress={() => navigation.navigate('Account')}
-              style={[
-                styles.avatarBtn,
-                { backgroundColor: colors.primarySoft, borderColor: `${colors.primary}55` },
-              ]}
-            >
-              <Ionicons
-                name={user ? 'person' : 'person-outline'}
-                size={22}
-                color={colors.primary}
-              />
-            </TouchableOpacity>
+    <MainLayout
+      title={t('dashboard.title')}
+      subtitle={t('dashboard.subtitle')}
+      scrollable
+    >
+      {/* Welcome & Profile Card */}
+      <SectionCard>
+        <View style={styles.welcomeTop}>
+          <View style={styles.welcomeLeft}>
+            <Text style={[styles.greeting, { color: colors.primary }]}>
+              {getGreeting(t)}
+            </Text>
+            <Text style={[styles.welcomeName, { color: colors.text }]} numberOfLines={1}>
+              {t('dashboard.welcome')}, {displayName}
+            </Text>
+            <Text style={[styles.welcomeSub, { color: colors.textSecondary }]}>
+              {t('dashboard.welcomeSub')}
+            </Text>
           </View>
 
-          {/* Security Status Strip */}
-          <View
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Account')}
             style={[
-              styles.statusBar,
-              {
-                backgroundColor: isBackendOnline ? colors.safeBg : colors.primarySoft,
-                borderColor: isBackendOnline ? `${colors.safe}44` : `${colors.primary}44`,
-              },
+              styles.avatarBtn,
+              { backgroundColor: colors.primarySoft, borderColor: `${colors.primary}55` },
             ]}
           >
             <Ionicons
-              name={isBackendOnline ? 'cloud-done-outline' : 'shield-checkmark-outline'}
-              size={16}
-              color={isBackendOnline ? colors.safe : colors.primary}
+              name={user ? 'person' : 'person-outline'}
+              size={22}
+              color={colors.primary}
             />
-            <Text
-              style={[
-                styles.statusText,
-                { color: isBackendOnline ? colors.safe : colors.primary },
-              ]}
-            >
-              {isBackendOnline
-                ? t('dashboard.statusOnline')
-                : prefs.useBackendApi
-                ? t('dashboard.statusOnDevice')
-                : t('dashboard.statusOffline')}
-            </Text>
-          </View>
+          </TouchableOpacity>
         </View>
 
-        {/* Quick Dashboard Language Switcher */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => setLangModalVisible(true)}
+        <View
           style={[
-            styles.languageBar,
+            styles.statusBar,
             {
-              backgroundColor: colors.surface,
-              borderColor: `${colors.primary}66`,
+              backgroundColor: isBackendOnline ? colors.safeBg : colors.primarySoft,
+              borderColor: isBackendOnline ? `${colors.safe}44` : `${colors.primary}44`,
             },
           ]}
         >
-          <View style={styles.languageBarLeft}>
-            <View style={[styles.languageGlobeBox, { backgroundColor: colors.primarySoft }]}>
-              <Ionicons name="globe-outline" size={20} color={colors.primary} />
-            </View>
-            <View style={styles.languageBarText}>
-              <Text style={[styles.languageBarLabel, { color: colors.textMuted }]}>
-                {t('dashboard.languageBarLabel')}
-              </Text>
-              <Text style={[styles.languageBarValue, { color: colors.text }]} numberOfLines={1}>
-                {activeLangDisplay}
-              </Text>
-            </View>
+          <Ionicons
+            name={isBackendOnline ? 'cloud-done-outline' : 'shield-checkmark-outline'}
+            size={16}
+            color={isBackendOnline ? colors.safe : colors.primary}
+          />
+          <Text
+            style={[
+              styles.statusText,
+              { color: isBackendOnline ? colors.safe : colors.primary },
+            ]}
+          >
+            {isBackendOnline
+              ? t('dashboard.statusOnline')
+              : prefs.useBackendApi
+              ? t('dashboard.statusOnDevice')
+              : t('dashboard.statusOffline')}
+          </Text>
+        </View>
+      </SectionCard>
+
+      {/* Instant 5-Language Switcher */}
+      <DashboardLanguageSwitcher />
+
+      {/* Quick Scan Action Buttons */}
+      <View style={styles.quickActionsRow}>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          style={styles.quickBtnWrap}
+          onPress={() => navigation.navigate('ScanMessage')}
+        >
+          <LinearGradient
+            colors={[colors.primaryDark, colors.primary]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.quickGradientBtn}
+          >
+            <Ionicons name="chatbox-ellipses-outline" size={24} color="#FFFFFF" />
+            <Text style={styles.quickPrimaryTitle}>{t('dashboard.quickScanMessage')}</Text>
+            <Text style={styles.quickPrimarySub}>{t('dashboard.quickScanMessageSub')}</Text>
+          </LinearGradient>
+        </TouchableOpacity>
+
+        <View style={styles.btnGap} />
+
+        <TouchableOpacity
+          activeOpacity={0.85}
+          style={[
+            styles.quickSecondaryBtn,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+          onPress={() => navigation.navigate('ScanLink')}
+        >
+          <View style={[styles.secondaryIconBox, { backgroundColor: `${colors.accent}22` }]}>
+            <Ionicons name="link-outline" size={22} color={colors.accent} />
           </View>
-          <View style={[styles.languageChangePill, { backgroundColor: colors.primarySoft }]}>
-            <Text style={[styles.languageChangeText, { color: colors.primary }]}>
-              {t('dashboard.changeLanguage')}
+          <Text style={[styles.quickSecondaryTitle, { color: colors.text }]}>
+            {t('dashboard.quickScanLink')}
+          </Text>
+          <Text style={[styles.quickSecondarySub, { color: colors.textSecondary }]}>
+            {t('dashboard.quickScanLinkSub')}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Smart Scam Detection: Check Clipboard & Share to ScamCheck */}
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
+          {t('smart.sectionTitle')}
+        </Text>
+      </View>
+      <SmartDetectionCard onCheckClipboard={handleDashboardClipboardCheck} />
+
+      {/* Talk to ScamCheck: Interactive Voice Assistant */}
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
+          {t('voice.dashboardTitle')}
+        </Text>
+        <TouchableOpacity onPress={() => navigation.navigate('VoiceAssistant')}>
+          <Text style={[styles.linkText, { color: colors.primary }]}>
+            {t('voice.openAssistant')}
+          </Text>
+        </TouchableOpacity>
+      </View>
+      <VoiceAssistantCard
+        compact
+        voiceState={voiceState}
+        transcript={dashTranscript}
+        statusMessage={dashVoiceStatus}
+        onMicPress={() =>
+          voiceState === 'listening' ? stopDashListening() : startDashListening()
+        }
+        onStopListening={stopDashListening}
+        onCancel={cancelDashVoice}
+        onOpenFullScreen={() =>
+          navigation.navigate('VoiceAssistant', {
+            prefillText: dashTranscript || sharedContext?.text || '',
+            mode: sharedContext?.mode || 'message',
+          })
+        }
+      />
+
+      {/* Scan Statistics Overview */}
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
+          {t('dashboard.scanOverview')}
+        </Text>
+        <Text style={[styles.sectionCaption, { color: colors.textMuted }]}>
+          {t('dashboard.deviceHistory')}
+        </Text>
+      </View>
+
+      <View style={styles.statsRow}>
+        {[
+          { value: historyStats.totalScans, label: t('dashboard.totalScans'), color: colors.primary },
+          { value: historyStats.suspiciousCount, label: t('dashboard.suspicious'), color: colors.danger },
+          { value: historyStats.safeCount, label: t('dashboard.noRedFlags'), color: colors.safe },
+        ].map((stat, idx) => (
+          <React.Fragment key={stat.label}>
+            {idx > 0 ? <View style={styles.statGap} /> : null}
+            <View
+              style={[
+                styles.statCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.statNumber, { color: stat.color }]}>{stat.value}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+                {stat.label}
+              </Text>
+            </View>
+          </React.Fragment>
+        ))}
+      </View>
+
+      {/* Daily Awareness Tip */}
+      <SectionCard
+        backgroundColor={colors.surfaceAlt}
+        borderColor={`${colors.primary}44`}
+      >
+        <View style={styles.awarenessTop}>
+          <View style={[styles.awarenessBadge, { backgroundColor: colors.primarySoft }]}>
+            <Ionicons name="bulb-outline" size={16} color={colors.primary} />
+            <Text style={[styles.awarenessBadgeText, { color: colors.primary }]}>
+              {t('dashboard.dailyTipBadge')}
             </Text>
-            <Ionicons name="chevron-down" size={14} color={colors.primary} />
+          </View>
+          <TouchableOpacity onPress={() => navigation.navigate('LearnScams')}>
+            <Text style={[styles.linkText, { color: colors.primary }]}>
+              {t('common.learnMore')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={[styles.awarenessTitle, { color: colors.text }]}>{dailyTip.title}</Text>
+        <Text style={[styles.awarenessBody, { color: colors.textSecondary }]}>
+          {dailyTip.body}
+        </Text>
+      </SectionCard>
+
+      {/* Shortcuts: Report a Scam & Safety Center */}
+      <View style={styles.shortcutsRow}>
+        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={() => navigation.navigate('ReportScam')}
+          style={[
+            styles.shortcutCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={[styles.shortcutIcon, { backgroundColor: colors.dangerBg }]}>
+            <Ionicons name="flag-outline" size={20} color={colors.danger} />
+          </View>
+          <View style={styles.shortcutText}>
+            <Text style={[styles.shortcutTitle, { color: colors.text }]}>
+              {t('dashboard.reportScam')}
+            </Text>
+            <Text style={[styles.shortcutSub, { color: colors.textSecondary }]}>
+              {t('dashboard.reportScamSub')}
+            </Text>
           </View>
         </TouchableOpacity>
 
-        {/* Quick Scan Action Buttons */}
-        <View style={styles.quickActionsRow}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={styles.quickBtnWrap}
-            onPress={() => navigation.navigate('ScanMessage')}
-          >
-            <LinearGradient
-              colors={[colors.primaryDark, colors.primary]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.quickGradientBtn}
-            >
-              <Ionicons name="chatbox-ellipses-outline" size={24} color="#FFFFFF" />
-              <Text style={styles.quickPrimaryTitle}>{t('dashboard.quickScanMessage')}</Text>
-              <Text style={styles.quickPrimarySub}>{t('dashboard.quickScanMessageSub')}</Text>
-            </LinearGradient>
-          </TouchableOpacity>
+        <View style={styles.btnGap} />
 
-          <View style={styles.btnGap} />
-
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={[
-              styles.quickSecondaryBtn,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-            onPress={() => navigation.navigate('ScanLink')}
-          >
-            <View style={[styles.secondaryIconBox, { backgroundColor: `${colors.accent}22` }]}>
-              <Ionicons name="link-outline" size={22} color={colors.accent} />
-            </View>
-            <Text style={[styles.quickSecondaryTitle, { color: colors.text }]}>
-              {t('dashboard.quickScanLink')}
-            </Text>
-            <Text style={[styles.quickSecondarySub, { color: colors.textSecondary }]}>
-              {t('dashboard.quickScanLinkSub')}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Smart Scam Detection: Share to ScamCheck & Check Clipboard */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            {t('smart.sectionTitle')}
-          </Text>
-        </View>
-        <View
+        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={() => navigation.navigate('SafetyCenter')}
           style={[
-            styles.smartCard,
+            styles.shortcutCard,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={handleDashboardClipboardCheck}
-            style={[
-              styles.clipboardBtn,
-              {
-                backgroundColor: colors.primarySoft,
-                borderColor: `${colors.primary}66`,
-              },
-            ]}
-          >
-            <View style={[styles.smartIconCircle, { backgroundColor: colors.primary }]}>
-              <Ionicons name="clipboard-outline" size={20} color="#FFFFFF" />
-            </View>
-            <View style={styles.smartBtnBody}>
-              <Text style={[styles.smartBtnTitle, { color: colors.text }]}>
-                {t('smart.checkClipboardBtn')}
-              </Text>
-              <Text style={[styles.smartBtnSub, { color: colors.textSecondary }]}>
-                {t('smart.checkClipboardSub')}
-              </Text>
-            </View>
-            <Ionicons name="arrow-forward" size={18} color={colors.primary} />
-          </TouchableOpacity>
-
-          <View
-            style={[
-              styles.shareInfoBox,
-              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.shareTopRow}>
-              <View style={styles.shareTitleRow}>
-                <Ionicons name="share-social-outline" size={17} color={colors.accent} />
-                <Text style={[styles.shareTitle, { color: colors.text }]}>
-                  {t('smart.shareTitle')}
-                </Text>
-              </View>
-              <View
-                style={[
-                  styles.shareBadge,
-                  {
-                    backgroundColor: shareSupport.nativeShareSupported
-                      ? colors.safeBg
-                      : colors.warningBg,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.shareBadgeText,
-                    {
-                      color: shareSupport.nativeShareSupported
-                        ? colors.safe
-                        : colors.warning,
-                    },
-                  ]}
-                >
-                  {shareSupport.nativeShareSupported
-                    ? t('smart.shareStatusNative')
-                    : t('smart.shareStatusDevBuild')}
-                </Text>
-              </View>
-            </View>
-            <Text style={[styles.shareStepsText, { color: colors.textSecondary }]}>
-              {t('smart.shareSteps')}
+          <View style={[styles.shortcutIcon, { backgroundColor: colors.safeBg }]}>
+            <Ionicons name="shield-half-outline" size={20} color={colors.safe} />
+          </View>
+          <View style={styles.shortcutText}>
+            <Text style={[styles.shortcutTitle, { color: colors.text }]}>
+              {t('dashboard.safetyCenter')}
+            </Text>
+            <Text style={[styles.shortcutSub, { color: colors.textSecondary }]}>
+              {t('dashboard.safetyCenterSub')}
             </Text>
           </View>
+        </TouchableOpacity>
+      </View>
 
-          <View style={styles.smartPrivacyRow}>
-            <Ionicons name="lock-closed-outline" size={13} color={colors.textMuted} />
-            <Text style={[styles.smartPrivacyText, { color: colors.textMuted }]}>
-              {t('smart.privacyNote')}
-            </Text>
-          </View>
-        </View>
-
-        {/* Talk to ScamCheck — Dashboard Voice Assistant */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            {t('voice.dashboardTitle')}
+      {/* Recent Scan History */}
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
+          {t('dashboard.recentHistory')}
+        </Text>
+        <TouchableOpacity onPress={() => navigation.navigate('History')}>
+          <Text style={[styles.linkText, { color: colors.primary }]}>
+            {t('common.viewAll')}
           </Text>
-          <TouchableOpacity onPress={() => navigation.navigate('VoiceAssistant')}>
-            <Text style={[styles.linkText, { color: colors.primary }]}>
-              {t('voice.openAssistant')}
-            </Text>
-          </TouchableOpacity>
-        </View>
-        <View
-          style={[
-            styles.voiceCard,
-            { backgroundColor: colors.surface, borderColor: `${colors.primary}55` },
-          ]}
-        >
-          <View style={styles.voiceTopRow}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => {
-                if (voiceState === 'listening') {
-                  stopDashListening();
-                } else {
-                  startDashListening();
-                }
-              }}
-              style={[
-                styles.bigMicBtn,
-                {
-                  backgroundColor:
-                    voiceState === 'listening' ? colors.danger : colors.primary,
-                  borderColor:
-                    voiceState === 'listening'
-                      ? `${colors.danger}44`
-                      : `${colors.primary}44`,
-                },
-              ]}
-            >
-              <Ionicons
-                name={voiceState === 'listening' ? 'mic' : 'mic-outline'}
-                size={30}
-                color="#FFFFFF"
-              />
-            </TouchableOpacity>
+        </TouchableOpacity>
+      </View>
 
-            <View style={styles.voiceTextCol}>
-              <Text style={[styles.voicePromptText, { color: colors.text }]}>
-                {t('voice.speakPrompt')}
-              </Text>
-              <View style={styles.voiceStateChips}>
-                {[
-                  { id: 'listening', label: t('voice.stateListening'), color: colors.primary },
-                  { id: 'processing', label: t('voice.stateProcessing'), color: colors.warning },
-                  { id: 'speaking', label: t('voice.stateSpeaking'), color: colors.safe },
-                ].map((st) => {
-                  const active = voiceState === st.id;
-                  return (
-                    <View
-                      key={st.id}
-                      style={[
-                        styles.miniStateChip,
-                        {
-                          backgroundColor: active ? `${st.color}22` : colors.surfaceAlt,
-                          borderColor: active ? st.color : colors.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 10.5,
-                          fontWeight: '700',
-                          color: active ? st.color : colors.textMuted,
-                        }}
-                      >
-                        {st.label}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-          </View>
-
-          <VoiceWaveform
-            active={
-              voiceState === 'listening' ||
-              voiceState === 'processing' ||
-              voiceState === 'speaking'
-            }
-            color={
-              voiceState === 'speaking'
-                ? colors.safe
-                : voiceState === 'processing'
+      {historyStats.recentScans.length === 0 ? (
+        <SectionCard style={styles.emptyRecent}>
+          <Ionicons name="time-outline" size={22} color={colors.textMuted} />
+          <Text style={[styles.emptyRecentText, { color: colors.textSecondary }]}>
+            {t('dashboard.noRecent')}
+          </Text>
+        </SectionCard>
+      ) : (
+        <SectionCard style={styles.recentListCard}>
+          {historyStats.recentScans.map((item, idx) => {
+            const loc = localizeResult(item.analysis);
+            const sev = loc?.severity;
+            const badgeColor =
+              sev === 'danger'
+                ? colors.danger
+                : sev === 'warning'
                 ? colors.warning
-                : colors.primary
-            }
-            mode={voiceState}
-          />
-
-          {dashTranscript ? (
-            <Text style={[styles.dashTranscriptText, { color: colors.textSecondary }]} numberOfLines={2}>
-              "{dashTranscript}"
-            </Text>
-          ) : null}
-
-          {dashVoiceStatus ? (
-            <Text style={[styles.dashVoiceStatusText, { color: colors.warning }]}>
-              {dashVoiceStatus}
-            </Text>
-          ) : null}
-
-          <View style={styles.voiceBtnsRow}>
-            <TouchableOpacity
-              onPress={stopDashListening}
-              style={[
-                styles.voiceActionBtn,
-                {
-                  backgroundColor: colors.warningBg,
-                  borderColor: `${colors.warning}44`,
-                  opacity: voiceState === 'listening' ? 1 : 0.65,
-                },
-              ]}
-            >
-              <Ionicons name="stop-circle-outline" size={15} color={colors.warning} />
-              <Text style={[styles.voiceActionText, { color: colors.warning }]}>
-                {t('voice.stopListening')}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={cancelDashVoice}
-              style={[
-                styles.voiceActionBtn,
-                { backgroundColor: colors.dangerBg, borderColor: `${colors.danger}44` },
-              ]}
-            >
-              <Ionicons name="close-circle-outline" size={15} color={colors.danger} />
-              <Text style={[styles.voiceActionText, { color: colors.danger }]}>
-                {t('common.cancel')}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() =>
-                navigation.navigate('VoiceAssistant', {
-                  prefillText: dashTranscript || sharedContext?.text || '',
-                  mode: sharedContext?.mode || 'message',
-                })
-              }
-              style={[
-                styles.voiceActionBtn,
-                { backgroundColor: colors.primarySoft, borderColor: `${colors.primary}44` },
-              ]}
-            >
-              <Ionicons name="create-outline" size={15} color={colors.primary} />
-              <Text style={[styles.voiceActionText, { color: colors.primary }]}>
-                {t('voice.openAssistant')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Real Scan Statistics */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            {t('dashboard.scanOverview')}
-          </Text>
-          <Text style={[styles.sectionCaption, { color: colors.textMuted }]}>
-            {t('dashboard.deviceHistory')}
-          </Text>
-        </View>
-
-        <View style={styles.statsRow}>
-          <View
-            style={[
-              styles.statCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.statNumber, { color: colors.primary }]}>
-              {historyStats.totalScans}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-              {t('dashboard.totalScans')}
-            </Text>
-          </View>
-
-          <View style={styles.statGap} />
-
-          <View
-            style={[
-              styles.statCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.statNumber, { color: colors.danger }]}>
-              {historyStats.suspiciousCount}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-              {t('dashboard.suspicious')}
-            </Text>
-          </View>
-
-          <View style={styles.statGap} />
-
-          <View
-            style={[
-              styles.statCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.statNumber, { color: colors.safe }]}>
-              {historyStats.safeCount}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-              {t('dashboard.noRedFlags')}
-            </Text>
-          </View>
-        </View>
-
-        {/* Daily Cybersecurity Awareness Card */}
-        <View
-          style={[
-            styles.awarenessCard,
-            { backgroundColor: colors.surfaceAlt, borderColor: `${colors.primary}44` },
-          ]}
-        >
-          <View style={styles.awarenessTop}>
-            <View style={[styles.awarenessBadge, { backgroundColor: colors.primarySoft }]}>
-              <Ionicons name="bulb-outline" size={16} color={colors.primary} />
-              <Text style={[styles.awarenessBadgeText, { color: colors.primary }]}>
-                {t('dashboard.dailyTipBadge')}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={() => navigation.navigate('LearnScams')}>
-              <Text style={[styles.linkText, { color: colors.primary }]}>
-                {t('common.learnMore')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={[styles.awarenessTitle, { color: colors.text }]}>
-            {dailyTip.title}
-          </Text>
-          <Text style={[styles.awarenessBody, { color: colors.textSecondary }]}>
-            {dailyTip.body}
-          </Text>
-        </View>
-
-        {/* Quick Access: Report a Scam & Safety Center */}
-        <View style={styles.shortcutsRow}>
-          <TouchableOpacity
-            activeOpacity={0.82}
-            onPress={() => navigation.navigate('ReportScam')}
-            style={[
-              styles.shortcutCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <View style={[styles.shortcutIcon, { backgroundColor: colors.dangerBg }]}>
-              <Ionicons name="flag-outline" size={20} color={colors.danger} />
-            </View>
-            <View style={styles.shortcutText}>
-              <Text style={[styles.shortcutTitle, { color: colors.text }]}>
-                {t('dashboard.reportScam')}
-              </Text>
-              <Text style={[styles.shortcutSub, { color: colors.textSecondary }]}>
-                {t('dashboard.reportScamSub')}
-              </Text>
-            </View>
-          </TouchableOpacity>
-
-          <View style={styles.btnGap} />
-
-          <TouchableOpacity
-            activeOpacity={0.82}
-            onPress={() => navigation.navigate('SafetyCenter')}
-            style={[
-              styles.shortcutCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <View style={[styles.shortcutIcon, { backgroundColor: colors.safeBg }]}>
-              <Ionicons name="shield-half-outline" size={20} color={colors.safe} />
-            </View>
-            <View style={styles.shortcutText}>
-              <Text style={[styles.shortcutTitle, { color: colors.text }]}>
-                {t('dashboard.safetyCenter')}
-              </Text>
-              <Text style={[styles.shortcutSub, { color: colors.textSecondary }]}>
-                {t('dashboard.safetyCenterSub')}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        </View>
-
-        {/* Recent Scan History */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            {t('dashboard.recentHistory')}
-          </Text>
-          <TouchableOpacity onPress={() => navigation.navigate('History')}>
-            <Text style={[styles.linkText, { color: colors.primary }]}>
-              {t('common.viewAll')}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {historyStats.recentScans.length === 0 ? (
-          <View
-            style={[
-              styles.emptyRecent,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="time-outline" size={22} color={colors.textMuted} />
-            <Text style={[styles.emptyRecentText, { color: colors.textSecondary }]}>
-              {t('dashboard.noRecent')}
-            </Text>
-          </View>
-        ) : (
-          <View
-            style={[
-              styles.recentListCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            {historyStats.recentScans.map((item, idx) => {
-              const loc = localizeResult(item.analysis);
-              const sev = loc?.severity;
-              const badgeColor =
-                sev === 'danger'
-                  ? colors.danger
-                  : sev === 'warning'
-                  ? colors.warning
-                  : colors.safe;
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  onPress={() =>
-                    navigation.navigate('Result', {
-                      inputText: item.inputText,
-                      analysis: item.analysis,
-                      source: item.source,
-                      fromHistory: true,
-                    })
-                  }
-                  style={[
-                    styles.recentRow,
-                    idx < historyStats.recentScans.length - 1 && {
-                      borderBottomWidth: 1,
-                      borderBottomColor: colors.border,
-                    },
-                  ]}
-                >
-                  <View style={[styles.recentDot, { backgroundColor: badgeColor }]} />
-                  <View style={styles.recentBody}>
-                    <Text
-                      style={[styles.recentPreview, { color: colors.text }]}
-                      numberOfLines={1}
-                    >
-                      {prefs.hideHomePreviews ? t('settings.privacyHiddenText') : item.inputText}
-                    </Text>
-                    <Text style={[styles.recentMeta, { color: badgeColor }]}>
-                      {loc?.verdict} • {loc?.score ?? 0}/100 •{' '}
-                      {formatShortDate(item.createdAt)}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
-
-        {/* Latest Safety Tips */}
-        <View style={[styles.sectionHeader, { marginTop: SPACING.md }]}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            {t('dashboard.latestTips')}
-          </Text>
-        </View>
-        <View
-          style={[
-            styles.tipsCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          {SAFETY_TIPS.map((tip, index) => {
-            const accent = colors[tip.colorKey];
+                : colors.safe;
             return (
-              <View
-                key={tip.titleKey}
+              <TouchableOpacity
+                key={item.id}
+                onPress={() =>
+                  navigation.navigate('Result', {
+                    inputText: item.inputText,
+                    analysis: item.analysis,
+                    source: item.source,
+                    fromHistory: true,
+                  })
+                }
                 style={[
-                  styles.tipRow,
-                  index < SAFETY_TIPS.length - 1 && {
+                  styles.recentRow,
+                  idx < historyStats.recentScans.length - 1 && {
                     borderBottomWidth: 1,
                     borderBottomColor: colors.border,
                   },
                 ]}
               >
-                <View style={[styles.tipIcon, { backgroundColor: `${accent}20` }]}>
-                  <Ionicons name={tip.icon} size={18} color={accent} />
-                </View>
-                <View style={styles.tipContent}>
-                  <Text style={[styles.tipTitle, { color: colors.text }]}>
-                    {t(tip.titleKey)}
+                <View style={[styles.recentDot, { backgroundColor: badgeColor }]} />
+                <View style={styles.recentBody}>
+                  <Text
+                    style={[styles.recentPreview, { color: colors.text }]}
+                    numberOfLines={1}
+                  >
+                    {prefs.hideHomePreviews ? t('settings.privacyHiddenText') : item.inputText}
                   </Text>
-                  <Text style={[styles.tipText, { color: colors.textSecondary }]}>
-                    {t(tip.textKey)}
+                  <Text style={[styles.recentMeta, { color: badgeColor }]}>
+                    {loc?.verdict} • {loc?.score ?? 0}/100 • {formatShortDate(item.createdAt)}
                   </Text>
                 </View>
-              </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+              </TouchableOpacity>
             );
           })}
-        </View>
-      </ScrollView>
+        </SectionCard>
+      )}
 
-      {/* Dashboard Language Picker Modal */}
-      <Modal
-        visible={langModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setLangModalVisible(false)}
-      >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setLangModalVisible(false)}
-        >
-          <Pressable
-            style={[
-              styles.modalSheet,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-            onPress={() => {}}
-          >
-            <View style={styles.modalHeader}>
-              <View style={styles.modalHeaderLeft}>
-                <View style={[styles.languageGlobeBox, { backgroundColor: colors.primarySoft }]}>
-                  <Ionicons name="language-outline" size={20} color={colors.primary} />
-                </View>
-                <View style={styles.modalTitleGroup}>
-                  <Text style={[styles.modalTitle, { color: colors.text }]}>
-                    {t('dashboard.chooseLanguageTitle')}
-                  </Text>
-                  <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
-                    {t('dashboard.chooseLanguageSub')}
-                  </Text>
-                </View>
+      {/* Latest Safety Tips */}
+      <View style={[styles.sectionHeader, { marginTop: SPACING.xs }]}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
+          {t('dashboard.latestTips')}
+        </Text>
+      </View>
+      <SectionCard style={styles.tipsCard}>
+        {SAFETY_TIPS.map((tip, index) => {
+          const accent = colors[tip.colorKey];
+          return (
+            <View
+              key={tip.titleKey}
+              style={[
+                styles.tipRow,
+                index < SAFETY_TIPS.length - 1 && {
+                  borderBottomWidth: 1,
+                  borderBottomColor: colors.border,
+                },
+              ]}
+            >
+              <View style={[styles.tipIcon, { backgroundColor: `${accent}20` }]}>
+                <Ionicons name={tip.icon} size={18} color={accent} />
               </View>
-              <TouchableOpacity
-                onPress={() => setLangModalVisible(false)}
-                style={[styles.modalCloseBtn, { backgroundColor: colors.surfaceAlt }]}
-              >
-                <Ionicons name="close" size={18} color={colors.textSecondary} />
-              </TouchableOpacity>
+              <View style={styles.tipContent}>
+                <Text style={[styles.tipTitle, { color: colors.text }]}>
+                  {t(tip.titleKey)}
+                </Text>
+                <Text style={[styles.tipText, { color: colors.textSecondary }]}>
+                  {t(tip.textKey)}
+                </Text>
+              </View>
             </View>
-
-            <View style={styles.langList}>
-              {LANGUAGES.map((lang) => {
-                const selected = language === lang.code;
-                return (
-                  <TouchableOpacity
-                    key={lang.code}
-                    activeOpacity={0.82}
-                    onPress={async () => {
-                      await setLanguage(lang.code);
-                      setLangModalVisible(false);
-                    }}
-                    style={[
-                      styles.langOptionRow,
-                      {
-                        backgroundColor: selected ? colors.primarySoft : colors.surfaceAlt,
-                        borderColor: selected ? colors.primary : colors.border,
-                      },
-                    ]}
-                  >
-                    <View>
-                      <Text
-                        style={[
-                          styles.langNativeText,
-                          { color: selected ? colors.primary : colors.text },
-                        ]}
-                      >
-                        {lang.nativeLabel}
-                      </Text>
-                      <Text style={[styles.langEnglishText, { color: colors.textSecondary }]}>
-                        {lang.englishName}
-                      </Text>
-                    </View>
-                    <Ionicons
-                      name={selected ? 'checkmark-circle' : 'ellipse-outline'}
-                      size={22}
-                      color={selected ? colors.primary : colors.textMuted}
-                    />
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </ScreenContainer>
+          );
+        })}
+      </SectionCard>
+    </MainLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollContent: {
-    paddingTop: SPACING.xs,
-    paddingBottom: SPACING.xl,
-  },
-  welcomeCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
-  },
   welcomeTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -993,22 +566,22 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.7,
+    letterSpacing: 0.6,
   },
   welcomeName: {
-    fontSize: 21,
+    fontSize: 20,
     fontWeight: '800',
     marginTop: 2,
   },
   welcomeSub: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 3,
+    fontSize: 12.5,
+    marginTop: 2,
+    lineHeight: 17,
   },
   avatarBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1029,7 +602,7 @@ const styles = StyleSheet.create({
   },
   quickActionsRow: {
     flexDirection: 'row',
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
   },
   quickBtnWrap: {
     flex: 1,
@@ -1038,28 +611,29 @@ const styles = StyleSheet.create({
   },
   quickGradientBtn: {
     padding: SPACING.md,
-    minHeight: 118,
+    minHeight: 112,
     justifyContent: 'space-between',
   },
   quickPrimaryTitle: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '800',
-    marginTop: SPACING.sm,
+    marginTop: 8,
   },
   quickPrimarySub: {
-    color: 'rgba(255,255,255,0.85)',
+    color: 'rgba(255,255,255,0.84)',
     fontSize: 11.5,
+    marginTop: 2,
   },
   btnGap: {
-    width: SPACING.sm,
+    width: SPACING.sm + 2,
   },
   quickSecondaryBtn: {
     flex: 1,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     padding: SPACING.md,
-    minHeight: 118,
+    minHeight: 112,
     justifyContent: 'space-between',
   },
   secondaryIconBox: {
@@ -1072,16 +646,17 @@ const styles = StyleSheet.create({
   quickSecondaryTitle: {
     fontSize: 15,
     fontWeight: '800',
-    marginTop: SPACING.sm,
+    marginTop: 8,
   },
   quickSecondarySub: {
     fontSize: 11.5,
+    marginTop: 2,
   },
   sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: SPACING.sm,
+    alignItems: 'center',
+    marginBottom: SPACING.xs + 4,
   },
   sectionTitle: {
     fontSize: 16,
@@ -1091,12 +666,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   linkText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   statsRow: {
     flexDirection: 'row',
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
+  },
+  statGap: {
+    width: SPACING.sm,
   },
   statCard: {
     flex: 1,
@@ -1106,29 +684,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.sm,
     alignItems: 'center',
   },
-  statGap: {
-    width: SPACING.xs + 2,
-  },
   statNumber: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
   },
   statLabel: {
     fontSize: 11.5,
     fontWeight: '600',
-    marginTop: 2,
+    marginTop: 3,
     textAlign: 'center',
-  },
-  awarenessCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
   },
   awarenessTop: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: SPACING.xs + 2,
   },
   awarenessBadge: {
@@ -1144,8 +713,8 @@ const styles = StyleSheet.create({
     marginLeft: 5,
   },
   awarenessTitle: {
-    fontSize: 15.5,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
     marginBottom: 4,
   },
   awarenessBody: {
@@ -1154,7 +723,7 @@ const styles = StyleSheet.create({
   },
   shortcutsRow: {
     flexDirection: 'row',
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
   },
   shortcutCard: {
     flex: 1,
@@ -1162,11 +731,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    padding: SPACING.sm + 2,
+    padding: SPACING.sm + 4,
   },
   shortcutIcon: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: RADIUS.sm,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1176,19 +745,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   shortcutTitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
   },
   shortcutSub: {
-    fontSize: 11,
+    fontSize: 11.5,
     marginTop: 1,
   },
   emptyRecent: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    padding: SPACING.md,
   },
   emptyRecentText: {
     flex: 1,
@@ -1197,9 +763,8 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   recentListCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
     paddingHorizontal: SPACING.md,
+    paddingVertical: 0,
   },
   recentRow: {
     flexDirection: 'row',
@@ -1226,9 +791,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   tipsCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
     paddingHorizontal: SPACING.md,
+    paddingVertical: 0,
   },
   tipRow: {
     flexDirection: 'row',
@@ -1255,267 +819,5 @@ const styles = StyleSheet.create({
   tipText: {
     fontSize: 12.5,
     lineHeight: 18,
-  },
-  languageBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: RADIUS.lg,
-    borderWidth: 1.5,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm + 2,
-    marginBottom: SPACING.md,
-  },
-  languageBarLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    paddingRight: SPACING.sm,
-  },
-  languageGlobeBox: {
-    width: 38,
-    height: 38,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: SPACING.sm + 2,
-  },
-  languageBarText: {
-    flex: 1,
-  },
-  languageBarLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  languageBarValue: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    marginTop: 1,
-  },
-  languageChangePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.full,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    gap: 4,
-  },
-  languageChangeText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(2, 6, 23, 0.72)',
-    justifyContent: 'flex-end',
-    padding: SPACING.md,
-  },
-  modalSheet: {
-    borderRadius: RADIUS.xl || RADIUS.lg,
-    borderWidth: 1,
-    padding: SPACING.md,
-    paddingBottom: SPACING.lg,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    marginBottom: SPACING.md,
-  },
-  modalHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    paddingRight: SPACING.sm,
-  },
-  modalTitleGroup: {
-    flex: 1,
-  },
-  modalTitle: {
-    fontSize: 16.5,
-    fontWeight: '800',
-  },
-  modalSub: {
-    fontSize: 12.5,
-    lineHeight: 17,
-    marginTop: 2,
-  },
-  modalCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: RADIUS.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  langList: {
-    gap: 8,
-  },
-  langOptionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: RADIUS.md,
-    borderWidth: 1.5,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 11,
-  },
-  langNativeText: {
-    fontSize: 15.5,
-    fontWeight: '800',
-  },
-  langEnglishText: {
-    fontSize: 12,
-    marginTop: 1,
-  },
-  smartCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
-    gap: SPACING.sm + 2,
-  },
-  clipboardBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.md,
-    borderWidth: 1.5,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm + 4,
-  },
-  smartIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: SPACING.sm + 2,
-  },
-  smartBtnBody: {
-    flex: 1,
-    paddingRight: SPACING.sm,
-  },
-  smartBtnTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  smartBtnSub: {
-    fontSize: 12,
-    marginTop: 1,
-  },
-  shareInfoBox: {
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    padding: SPACING.sm + 2,
-  },
-  shareTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 4,
-  },
-  shareTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  shareTitle: {
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  shareBadge: {
-    borderRadius: RADIUS.full,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  shareBadgeText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-  },
-  shareStepsText: {
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  smartPrivacyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  smartPrivacyText: {
-    fontSize: 11.5,
-    flex: 1,
-  },
-  voiceCard: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1.5,
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
-    gap: SPACING.sm,
-  },
-  voiceTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.md,
-  },
-  bigMicBtn: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
-    borderWidth: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  voiceTextCol: {
-    flex: 1,
-  },
-  voicePromptText: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    marginBottom: 6,
-  },
-  voiceStateChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 5,
-  },
-  miniStateChip: {
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  dashTranscriptText: {
-    fontSize: 12.5,
-    fontStyle: 'italic',
-    textAlign: 'center',
-  },
-  dashVoiceStatusText: {
-    fontSize: 12,
-    textAlign: 'center',
-  },
-  voiceBtnsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: 6,
-    marginTop: 2,
-  },
-  voiceActionBtn: {
-    flexGrow: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    gap: 4,
-  },
-  voiceActionText: {
-    fontSize: 12,
-    fontWeight: '700',
   },
 });

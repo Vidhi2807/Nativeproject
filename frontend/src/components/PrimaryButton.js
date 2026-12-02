@@ -2,7 +2,8 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, RADIUS, SPACING } from '../constants/theme';
+import { useApp } from '../context/AppContext';
+import { RADIUS, SPACING } from '../constants/theme';
 
 // Reusable gradient primary button for main actions like "Analyze Now"
 export default function PrimaryButton({
@@ -11,6 +12,8 @@ export default function PrimaryButton({
   onPress,
   disabled = false,
 }) {
+  const { colors } = useApp();
+
   return (
     <TouchableOpacity
       activeOpacity={0.85}
@@ -19,7 +22,7 @@ export default function PrimaryButton({
       style={[styles.wrapper, disabled && styles.disabled]}
     >
       <LinearGradient
-        colors={[COLORS.primaryDark, COLORS.primary]}
+        colors={[colors.primaryDark, colors.primary]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 0 }}
         style={styles.gradient}

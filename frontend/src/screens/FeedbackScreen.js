@@ -3,17 +3,17 @@ import {
   Alert,
   Linking,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenContainer from '../components/ScreenContainer';
-import AppHeader from '../components/AppHeader';
+import MainLayout from '../layouts/MainLayout';
+import SectionCard from '../components/SectionCard';
+import FormInput from '../components/FormInput';
+import EmptyStateCard from '../components/EmptyStateCard';
 import PrimaryButton from '../components/PrimaryButton';
 import { fetchFeedbackList, submitUserFeedback } from '../services/api';
 import { getLocalFeedback, saveLocalFeedback } from '../services/storage';
@@ -140,181 +140,151 @@ export default function FeedbackScreen() {
   }
 
   return (
-    <ScreenContainer>
-      <AppHeader title={t('feedback.title')} subtitle={t('feedback.subtitle')} />
+    <MainLayout
+      title={t('feedback.title')}
+      subtitle={t('feedback.subtitle')}
+      scrollable
+      keyboardAware
+    >
+      <SectionCard>
+        <Text style={[styles.label, { color: colors.text }]}>{t('feedback.rateLabel')}</Text>
+        <View style={styles.starsRow}>
+          {[1, 2, 3, 4, 5].map((star) => (
+            <TouchableOpacity key={star} onPress={() => setRating(star)} style={styles.starBtn}>
+              <Ionicons
+                name={star <= rating ? 'star' : 'star-outline'}
+                size={28}
+                color={star <= rating ? colors.warning : colors.textMuted}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.label, { color: colors.text }]}>{t('feedback.rateLabel')}</Text>
-          <View style={styles.starsRow}>
-            {[1, 2, 3, 4, 5].map((star) => (
-              <TouchableOpacity key={star} onPress={() => setRating(star)} style={styles.starBtn}>
-                <Ionicons
-                  name={star <= rating ? 'star' : 'star-outline'}
-                  size={28}
-                  color={star <= rating ? colors.warning : colors.textMuted}
-                />
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <Text style={[styles.label, { color: colors.text }]}>{t('feedback.topicLabel')}</Text>
-          <View style={styles.chipsWrap}>
-            {FEEDBACK_CATEGORIES.map((cat) => {
-              const active = category === cat;
-              return (
-                <TouchableOpacity
-                  key={cat}
-                  onPress={() => setCategory(cat)}
+        <Text style={[styles.label, { color: colors.text }]}>{t('feedback.topicLabel')}</Text>
+        <View style={styles.chipsWrap}>
+          {FEEDBACK_CATEGORIES.map((cat) => {
+            const active = category === cat;
+            return (
+              <TouchableOpacity
+                key={cat}
+                onPress={() => setCategory(cat)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? colors.primarySoft : colors.surfaceAlt,
+                    borderColor: active ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text
                   style={[
-                    styles.chip,
-                    {
-                      backgroundColor: active ? colors.primarySoft : colors.surfaceAlt,
-                      borderColor: active ? colors.primary : colors.border,
-                    },
+                    styles.chipText,
+                    { color: active ? colors.primary : colors.textSecondary },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: active ? colors.primary : colors.textSecondary },
-                    ]}
-                  >
-                    {cat}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <Text style={[styles.label, { color: colors.text }]}>{t('feedback.yourFeedbackLabel')}</Text>
-          <TextInput
-            value={message}
-            onChangeText={setMessage}
-            placeholder={TOPIC_PLACEHOLDERS[category] || TOPIC_PLACEHOLDERS.General}
-            placeholderTextColor={colors.textMuted}
-            multiline
-            textAlignVertical="top"
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.surfaceAlt,
-                borderColor: colors.border,
-                color: colors.text,
-              },
-            ]}
-          />
-
-          <View style={[styles.versionStrip, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
-            <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
-            <Text style={[styles.versionStripText, { color: colors.textSecondary }]}>
-              {t('settings.appVersion')}: v{appVersion} ({Platform.OS})
-            </Text>
-          </View>
-
-          <PrimaryButton
-            title={
-              submitting
-                ? t('feedback.submittingBtn')
-                : category === 'Bug Report'
-                ? t('feedback.submitBugBtn')
-                : t('feedback.submitBtn')
-            }
-            icon="send-outline"
-            disabled={submitting}
-            onPress={handleSubmit}
-          />
+                  {cat}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
-        {/* Google Play Store Rating Card (Post-Publish) */}
-        <View
-          style={[
-            styles.playCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
+        <FormInput
+          label={t('feedback.yourFeedbackLabel')}
+          value={message}
+          onChangeText={setMessage}
+          placeholder={TOPIC_PLACEHOLDERS[category] || TOPIC_PLACEHOLDERS.General}
+          multiline
+          minHeight={90}
+        />
+
+        <View style={[styles.versionStrip, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
+          <Text style={[styles.versionStripText, { color: colors.textSecondary }]}>
+            {t('settings.appVersion')}: v{appVersion} ({Platform.OS})
+          </Text>
+        </View>
+
+        <PrimaryButton
+          title={
+            submitting
+              ? t('feedback.submittingBtn')
+              : category === 'Bug Report'
+              ? t('feedback.submitBugBtn')
+              : t('feedback.submitBtn')
+          }
+          icon="send-outline"
+          disabled={submitting}
+          onPress={handleSubmit}
+        />
+      </SectionCard>
+
+      {/* Google Play Store Rating Card (Post-Publish) */}
+      <SectionCard>
+        <View style={styles.playTop}>
+          <View style={[styles.playIconBox, { backgroundColor: colors.primarySoft }]}>
+            <Ionicons name="logo-google-playstore" size={22} color={colors.primary} />
+          </View>
+          <View style={styles.playBody}>
+            <Text style={[styles.playTitle, { color: colors.text }]}>
+              {t('feedback.playTitle')}
+            </Text>
+            <Text style={[styles.playSub, { color: colors.textSecondary }]}>
+              {t('feedback.playSub')}
+            </Text>
+          </View>
+        </View>
+        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={handleOpenPlayStore}
+          style={[styles.playBtn, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
         >
-          <View style={styles.playTop}>
-            <View style={[styles.playIconBox, { backgroundColor: colors.primarySoft }]}>
-              <Ionicons name="logo-google-playstore" size={22} color={colors.primary} />
-            </View>
-            <View style={styles.playBody}>
-              <Text style={[styles.playTitle, { color: colors.text }]}>
-                {t('feedback.playTitle')}
-              </Text>
-              <Text style={[styles.playSub, { color: colors.textSecondary }]}>
-                {t('feedback.playSub')}
-              </Text>
-            </View>
-          </View>
-          <TouchableOpacity
-            activeOpacity={0.82}
-            onPress={handleOpenPlayStore}
-            style={[styles.playBtn, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
-          >
-            <Text style={[styles.playBtnText, { color: colors.primary }]}>
-              {t('feedback.playBtn')}
-            </Text>
-            <Ionicons name="open-outline" size={16} color={colors.primary} />
-          </TouchableOpacity>
-        </View>
+          <Text style={[styles.playBtnText, { color: colors.primary }]}>
+            {t('feedback.playBtn')}
+          </Text>
+          <Ionicons name="open-outline" size={16} color={colors.primary} />
+        </TouchableOpacity>
+      </SectionCard>
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>
-          {t('feedback.reviewsSection')} ({reviews.length})
-        </Text>
+      <Text style={[styles.sectionTitle, { color: colors.text }]}>
+        {t('feedback.reviewsSection')} ({reviews.length})
+      </Text>
 
-        {reviews.length === 0 ? (
+      {reviews.length === 0 ? (
+        <EmptyStateCard
+          icon="chatbox-outline"
+          iconColor={colors.textMuted}
+          title={t('feedback.emptyTitle')}
+          message={t('feedback.emptyBody')}
+        />
+      ) : (
+        reviews.map((item) => (
           <View
+            key={String(item._id)}
             style={[
-              styles.emptyReviews,
+              styles.reviewCard,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Ionicons name="chatbox-outline" size={28} color={colors.textMuted} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              {t('feedback.emptyTitle')}
-            </Text>
-            <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>
-              {t('feedback.emptyBody')}
-            </Text>
-          </View>
-        ) : (
-          reviews.map((item) => (
-            <View
-              key={String(item._id)}
-              style={[
-                styles.reviewCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <View style={styles.reviewTop}>
-                <Text style={[styles.reviewer, { color: colors.text }]}>
-                  {item.userName || 'Guest User'}
-                </Text>
-                <Text style={[styles.starsText, { color: colors.warning }]}>
-                  {'★'.repeat(item.rating || 5)}
-                </Text>
-              </View>
-              <Text style={[styles.reviewCat, { color: colors.primary }]}>
-                {item.category}
-                {item.appVersion ? ` • v${item.appVersion}` : ''}
+            <View style={styles.reviewTop}>
+              <Text style={[styles.reviewer, { color: colors.text }]}>
+                {item.userName || 'Guest User'}
               </Text>
-              <Text style={[styles.reviewBody, { color: colors.textSecondary }]}>
-                {item.message}
+              <Text style={[styles.starsText, { color: colors.warning }]}>
+                {'★'.repeat(item.rating || 5)}
               </Text>
             </View>
-          ))
-        )}
-      </ScrollView>
-    </ScreenContainer>
+            <Text style={[styles.reviewCat, { color: colors.primary }]}>
+              {item.category}
+              {item.appVersion ? ` • v${item.appVersion}` : ''}
+            </Text>
+            <Text style={[styles.reviewBody, { color: colors.textSecondary }]}>
+              {item.message}
+            </Text>
+          </View>
+        ))
+      )}
+    </MainLayout>
   );
 }
 

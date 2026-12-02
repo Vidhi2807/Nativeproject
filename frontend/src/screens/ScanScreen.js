@@ -1,23 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenContainer from '../components/ScreenContainer';
-import AppHeader from '../components/AppHeader';
+import MainLayout from '../layouts/MainLayout';
 import PrimaryButton from '../components/PrimaryButton';
+import StatusBanner from '../components/StatusBanner';
 import { isValidLinkInput } from '../utils/scamAnalyzer';
 import { classifyInputContent } from '../services/shareIntake';
 import { useApp } from '../context/AppContext';
+import { useClipboardCheck } from '../hooks/useClipboardCheck';
 import { RADIUS, SPACING } from '../constants/theme';
 
 const MESSAGE_EXAMPLES = [
@@ -64,6 +61,7 @@ const LINK_EXAMPLES = [
 
 export default function ScanScreen({ route, navigation, initialMode = 'message' }) {
   const { colors, t, setSharedContext } = useApp();
+  const { readAndClassifyClipboard } = useClipboardCheck();
   const routeMode = route?.params?.mode || initialMode;
   const prefillText = route?.params?.prefillText;
   const intakeSource = route?.params?.intakeSource;
@@ -114,25 +112,12 @@ export default function ScanScreen({ route, navigation, initialMode = 'message' 
     : 'Paste a suspicious SMS, WhatsApp message, or UPI payment request here...';
 
   async function handlePasteClipboard() {
-    try {
-      const clipText = await Clipboard.getStringAsync();
-      const classified = classifyInputContent(clipText);
-      if (!classified.ok) {
-        Alert.alert(t('smart.clipboardEmptyTitle'), t('smart.clipboardEmptyBody'));
-        return;
-      }
-      setCheckMode(classified.mode);
-      setInputText(classified.text);
-      setErrorMessage('');
-      setSharedContext?.({
-        text: classified.text,
-        mode: classified.mode,
-        source: 'clipboard',
-      });
-      setIntakeBanner(t('smart.bannerClipboard'));
-    } catch {
-      Alert.alert(t('smart.clipboardErrorTitle'), t('smart.clipboardErrorBody'));
-    }
+    const classified = await readAndClassifyClipboard();
+    if (!classified) return;
+    setCheckMode(classified.mode);
+    setInputText(classified.text);
+    setErrorMessage('');
+    setIntakeBanner(t('smart.bannerClipboard'));
   }
 
   function handleAnalyzePress() {
@@ -179,21 +164,12 @@ export default function ScanScreen({ route, navigation, initialMode = 'message' 
   }
 
   return (
-    <ScreenContainer>
-      <AppHeader
-        title={isLinkMode ? t('scan.titleLink') : t('scan.titleMessage')}
-        subtitle={t('tagline')}
-      />
-
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
+    <MainLayout
+      title={isLinkMode ? t('scan.titleLink') : t('scan.titleMessage')}
+      subtitle={t('tagline')}
+      scrollable
+      keyboardAware
+    >
           {/* Mode Switcher */}
           <View
             style={[
@@ -259,22 +235,11 @@ export default function ScanScreen({ route, navigation, initialMode = 'message' 
             {isLinkMode ? t('scan.subLink') : t('scan.subMessage')}
           </Text>
 
-          {intakeBanner ? (
-            <View
-              style={[
-                styles.intakeBanner,
-                { backgroundColor: colors.safeBg, borderColor: `${colors.safe}55` },
-              ]}
-            >
-              <Ionicons name="checkmark-circle-outline" size={16} color={colors.safe} />
-              <Text style={[styles.intakeBannerText, { color: colors.safe }]}>
-                {intakeBanner}
-              </Text>
-              <TouchableOpacity onPress={() => setIntakeBanner('')}>
-                <Ionicons name="close" size={15} color={colors.safe} />
-              </TouchableOpacity>
-            </View>
-          ) : null}
+          <StatusBanner
+            variant="safe"
+            message={intakeBanner}
+            onDismiss={() => setIntakeBanner('')}
+          />
 
           {/* Input Card */}
           <View
@@ -397,19 +362,7 @@ export default function ScanScreen({ route, navigation, initialMode = 'message' 
             </View>
           </View>
 
-          {errorMessage ? (
-            <View
-              style={[
-                styles.errorBanner,
-                { backgroundColor: colors.dangerBg, borderColor: colors.danger },
-              ]}
-            >
-              <Ionicons name="alert-circle" size={16} color={colors.danger} />
-              <Text style={[styles.errorText, { color: colors.danger }]}>
-                {errorMessage}
-              </Text>
-            </View>
-          ) : null}
+          <StatusBanner variant="danger" message={errorMessage} />
 
           <View style={styles.ctaWrap}>
             <PrimaryButton
@@ -444,20 +397,12 @@ export default function ScanScreen({ route, navigation, initialMode = 'message' 
             ))}
           </View>
 
-          <View
-            style={[
-              styles.noteBox,
-              { backgroundColor: colors.primarySoft, borderColor: `${colors.primary}44` },
-            ]}
-          >
-            <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
-            <Text style={[styles.noteText, { color: colors.textSecondary }]}>
-              {t('scan.disclaimerNote')}
-            </Text>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </ScreenContainer>
+          <StatusBanner
+            variant="info"
+            icon="information-circle-outline"
+            message={t('scan.disclaimerNote')}
+          />
+    </MainLayout>
   );
 }
 
