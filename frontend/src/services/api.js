@@ -1,8 +1,8 @@
 
 import { analyzeMessageLocally } from '../utils/scamAnalyzer';
 
-// Physical Android phone ane laptop same Wi-Fi par hova joie.
-export const DEFAULT_API_URL = 'http://192.168.1.65:5000';
+// Render deployed backend URL
+export const DEFAULT_API_URL = 'https://nativeproject-b6w9.onrender.com';
 
 async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 8000) {
   const controller = new AbortController();

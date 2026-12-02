@@ -42,51 +42,66 @@ export function AppProvider({ children }) {
     recentScans: [],
   });
   const [serverHealth, setServerHealth] = useState({ ok: false, database: 'checking' });
+  const [isAppReady, setIsAppReady] = useState(false);
   const [sharedContext, setSharedContext] = useState(null); // Ephemeral { text, mode, source }
   const [latestScanResult, setLatestScanResult] = useState(null); // Ephemeral latest result for voice readout
 
   const refreshDashboardData = useCallback(async () => {
-    const [loadedPrefs, history, saved, notifs, storedUser, progress] = await Promise.all([
-      getPreferences(),
-      getHistory(),
-      getSavedReports(),
-      getNotifications(),
-      getStoredUser(),
-      getLearnProgress(),
-    ]);
+    let loadedPrefs = null;
+    try {
+      const [prefsResult, history, saved, notifs, storedUser, progress] = await Promise.all([
+        getPreferences(),
+        getHistory(),
+        getSavedReports(),
+        getNotifications(),
+        getStoredUser(),
+        getLearnProgress(),
+      ]);
+      loadedPrefs = prefsResult;
 
-    setPrefs(loadedPrefs);
-    setSavedReports(saved);
-    setNotifications(notifs);
-    setUser(storedUser);
-    setLearnProgress(progress);
+      setPrefs(loadedPrefs);
+      setSavedReports(saved);
+      setNotifications(notifs);
+      setUser(storedUser);
+      setLearnProgress(progress);
 
-    const totalScans = history.length;
-    const suspiciousCount = history.filter(
-      (item) =>
-        item?.analysis?.severity === 'danger' || item?.analysis?.severity === 'warning'
-    ).length;
-    const safeCount = history.filter(
-      (item) => item?.analysis?.severity === 'safe'
-    ).length;
+      const totalScans = history.length;
+      const suspiciousCount = history.filter(
+        (item) =>
+          item?.analysis?.severity === 'danger' || item?.analysis?.severity === 'warning'
+      ).length;
+      const safeCount = history.filter(
+        (item) => item?.analysis?.severity === 'safe'
+      ).length;
 
-    setHistoryStats({
-      totalScans,
-      suspiciousCount,
-      safeCount,
-      recentScans: history.slice(0, 3),
-    });
+      setHistoryStats({
+        totalScans,
+        suspiciousCount,
+        safeCount,
+        recentScans: history.slice(0, 3),
+      });
+    } finally {
+      setIsAppReady(true);
+    }
 
-    if (loadedPrefs.useBackendApi) {
-      const health = await fetchServerHealth(loadedPrefs.apiUrl);
-      setServerHealth(health);
+    // Run backend health check non-blocking after essential local initialization completes
+    if (loadedPrefs?.useBackendApi) {
+      fetchServerHealth(loadedPrefs.apiUrl)
+        .then((health) => setServerHealth(health))
+        .catch(() => setServerHealth({ ok: false, database: 'unreachable' }));
     } else {
       setServerHealth({ ok: false, database: 'on-device-only' });
     }
   }, []);
 
   useEffect(() => {
-    refreshDashboardData();
+    const startupFailsafe = setTimeout(() => {
+      setIsAppReady(true);
+    }, 1200);
+
+    refreshDashboardData().finally(() => clearTimeout(startupFailsafe));
+
+    return () => clearTimeout(startupFailsafe);
   }, [refreshDashboardData]);
 
   async function toggleTheme() {
@@ -223,6 +238,7 @@ export function AppProvider({ children }) {
         markQuizPassed,
         historyStats,
         serverHealth,
+        isAppReady,
         refreshDashboardData,
         sharedContext,
         setSharedContext,

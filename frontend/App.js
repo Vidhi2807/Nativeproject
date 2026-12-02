@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
   createNavigationContainerRef,
@@ -17,7 +18,11 @@ export const navigationRef = createNavigationContainerRef();
 function RootAppContent() {
   const [showSplash, setShowSplash] = useState(true);
   const [navReady, setNavReady] = useState(false);
-  const { colors, themeMode } = useApp();
+  const { colors, themeMode, isAppReady } = useApp();
+
+  const handleSplashFinish = useCallback(() => {
+    setShowSplash(false);
+  }, []);
 
   useShareIntentHandler({ navigationRef, showSplash, navReady });
 
@@ -35,14 +40,12 @@ function RootAppContent() {
   };
 
   return (
-    <>
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
       <StatusBar
         style={themeMode === 'light' ? 'dark' : 'light'}
         backgroundColor={colors.background}
       />
-      {showSplash ? (
-        <SplashScreen onFinish={() => setShowSplash(false)} />
-      ) : (
+      {isAppReady && (
         <NavigationContainer
           ref={navigationRef}
           theme={navTheme}
@@ -51,7 +54,12 @@ function RootAppContent() {
           <AppNavigator />
         </NavigationContainer>
       )}
-    </>
+      {showSplash && (
+        <View style={StyleSheet.absoluteFill}>
+          <SplashScreen isReady={isAppReady} onFinish={handleSplashFinish} />
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -62,3 +70,9 @@ export default function App() {
     </AppProviders>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+});

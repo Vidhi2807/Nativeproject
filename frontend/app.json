@@ -5,21 +5,32 @@
     "scheme": "scamcheck",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/android-launcher-icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#070D1F",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#070D1F"
+    },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.scamcheck.app"
+      "bundleIdentifier": "com.scamcheck.app",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Allow ScamCheck to convert your speech into text for scam checking.",
+        "NSMicrophoneUsageDescription": "Allow ScamCheck to access your microphone only when you tap to speak a suspicious message or voice command."
+      }
     },
     "android": {
       "package": "com.scamcheck.app",
       "adaptiveIcon": {
-        "backgroundColor": "#070D1F",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+        "backgroundColor": "#F5F7FD",
+        "foregroundImage": "./assets/android-launcher-foreground.png",
+        "backgroundImage": "./assets/android-launcher-background.png"
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -37,7 +48,6 @@
           ]
         }
       ],
-      "expo-speech-recognition",
       [
         "expo-speech-recognition",
         {
@@ -45,6 +55,28 @@
           "speechRecognitionPermission": "Allow ScamCheck to convert your speech into text for scam checking."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "targetName": "ShareExtension",
+                  "bundleIdentifier": "com.scamcheck.app.share-extension",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.scamcheck.app"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "projectId": "3648803d-aa4d-498f-af7f-8114d8a4f46a"
+      }
+    }
   }
 }

@@ -1,74 +1,98 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADIUS, SPACING } from '../constants/theme';
 
-// Animated launch screen shown briefly when ScamCheck opens
-export default function SplashScreen({ onFinish }) {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.84)).current;
+// Animated launch screen shown briefly while essential local app state initializes
+export default function SplashScreen({ isReady = true, onFinish }) {
+  const fadeAnim = useRef(new Animated.Value(0.85)).current;
+  const scaleAnim = useRef(new Animated.Value(0.94)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const progressAnim = useRef(new Animated.Value(0)).current;
+  const progressAnim = useRef(new Animated.Value(0.15)).current;
+  const onFinishRef = useRef(onFinish);
+  const hasFinishedRef = useRef(false);
+  const [entranceDone, setEntranceDone] = useState(false);
+
+  onFinishRef.current = onFinish;
+
+  const completeSplash = useRef(() => {
+    if (hasFinishedRef.current) return;
+    hasFinishedRef.current = true;
+    Animated.timing(fadeAnim, {
+      toValue: 0,
+      duration: 140,
+      useNativeDriver: true,
+    }).start(() => {
+      if (onFinishRef.current) {
+        onFinishRef.current();
+      }
+    });
+  }).current;
 
   useEffect(() => {
-    // 1. Entrance animation: fade in and gently scale up logo
+    // 1. Fast entrance animation without delaying readiness
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 650,
+        duration: 180,
         useNativeDriver: true,
       }),
       Animated.spring(scaleAnim, {
         toValue: 1,
-        friction: 6,
-        tension: 55,
+        speed: 24,
+        bounciness: 6,
         useNativeDriver: true,
       }),
-    ]).start();
+      Animated.timing(progressAnim, {
+        toValue: 0.72,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setEntranceDone(true);
+    });
 
-    // 2. Subtle shield pulse loop
+    // 2. Subtle shield pulse loop while visible
     const pulseLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {
-          toValue: 1.08,
-          duration: 750,
+          toValue: 1.06,
+          duration: 500,
           useNativeDriver: true,
         }),
         Animated.timing(pulseAnim, {
           toValue: 1,
-          duration: 750,
+          duration: 500,
           useNativeDriver: true,
         }),
       ])
     );
     pulseLoop.start();
 
-    // 3. Smooth loading bar fill (uses scaleX so native driver works)
-    Animated.timing(progressAnim, {
-      toValue: 1,
-      duration: 1900,
-      useNativeDriver: true,
-    }).start();
-
-    // 4. Transition to main app after ~2.1 seconds
-    const timer = setTimeout(() => {
-      Animated.timing(fadeAnim, {
-        toValue: 0,
-        duration: 300,
-        useNativeDriver: true,
-      }).start(() => {
-        if (onFinish) {
-          onFinish();
-        }
-      });
-    }, 2000);
+    // Safety cap so startup never stalls on unexpected AsyncStorage delays
+    const maxWaitTimer = setTimeout(() => {
+      completeSplash();
+    }, 1400);
 
     return () => {
-      clearTimeout(timer);
+      clearTimeout(maxWaitTimer);
       pulseLoop.stop();
     };
-  }, [fadeAnim, scaleAnim, pulseAnim, progressAnim, onFinish]);
+  }, [fadeAnim, scaleAnim, pulseAnim, progressAnim, completeSplash]);
+
+  // 3. Complete loading bar and transition out as soon as essential initialization finishes
+  useEffect(() => {
+    if (!isReady || !entranceDone || hasFinishedRef.current) return;
+
+    Animated.timing(progressAnim, {
+      toValue: 1,
+      duration: 90,
+      useNativeDriver: true,
+    }).start(() => {
+      completeSplash();
+    });
+  }, [isReady, entranceDone, progressAnim, completeSplash]);
 
   return (
     <LinearGradient
