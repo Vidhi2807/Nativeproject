@@ -118,3 +118,41 @@ test('11. Privacy masking redacts UPI IDs, long numbers, and URL query strings',
   assert.ok(!masked.includes('secret123'));
   assert.ok(masked.includes('***@ybl'));
 });
+
+const { checkUrlReputation } = require('../reputation');
+
+test('12. Detects Punycode, @ userinfo tricks, and typo-squatted domains', () => {
+  const atTrick = analyzeMessage('https://sbi.com@evil-login.xyz/verify', 'link');
+  assert.ok(atTrick.score >= 45);
+  assert.equal(atTrick.linkInspection.hasAtRedirect, true);
+  assert.equal(atTrick.verdict, 'Suspicious — Be Careful');
+
+  const puny = analyzeMessage('https://xn--pypal-verify.com/login', 'link');
+  assert.ok(puny.detectedPatterns.length > 0);
+  assert.equal(puny.linkInspection.hasPunycode, true);
+
+  const typo = analyzeMessage('https://paypa1.com/account', 'link');
+  assert.ok(typo.reasons.some((r) => /typo-squatting|impersonation/i.test(r)));
+});
+
+test('13. HTTPS metadata never claims a URL is safe just because it uses HTTPS', () => {
+  const httpsUrl = analyzeMessage('https://www.example.com', 'link');
+  assert.equal(httpsUrl.linkInspection.usesHttps, true);
+  assert.match(httpsUrl.linkInspection.httpsNote, /HTTPS never guarantees a link is safe/i);
+  assert.equal(httpsUrl.verdict, 'No Red Flags Found');
+});
+
+test('14. External reputation check gracefully reports not_configured when no API key is set', async () => {
+  const origSb = process.env.SAFE_BROWSING_API_KEY;
+  const origVt = process.env.VIRUSTOTAL_API_KEY;
+  delete process.env.SAFE_BROWSING_API_KEY;
+  delete process.env.VIRUSTOTAL_API_KEY;
+  try {
+    const rep = await checkUrlReputation(['https://example.com']);
+    assert.equal(rep.checked, false);
+    assert.equal(rep.status, 'not_configured');
+  } finally {
+    if (origSb !== undefined) process.env.SAFE_BROWSING_API_KEY = origSb;
+    if (origVt !== undefined) process.env.VIRUSTOTAL_API_KEY = origVt;
+  }
+});

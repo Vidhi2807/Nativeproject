@@ -1,58 +1,55 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createDrawerNavigator } from '@react-navigation/drawer';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import HomeScreen from '../screens/HomeScreen';
+import ScanScreen from '../screens/ScanScreen';
 import AnalysisScreen from '../screens/AnalysisScreen';
 import ResultScreen from '../screens/ResultScreen';
 import HistoryScreen from '../screens/HistoryScreen';
 import SettingsScreen from '../screens/SettingsScreen';
-import { COLORS } from '../constants/theme';
+import ReportScamScreen from '../screens/ReportScamScreen';
+import CommunityReportsScreen from '../screens/CommunityReportsScreen';
+import SafetyCenterScreen from '../screens/SafetyCenterScreen';
+import LearnScamsScreen from '../screens/LearnScamsScreen';
+import SavedReportsScreen from '../screens/SavedReportsScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
+import FeedbackScreen from '../screens/FeedbackScreen';
+import AboutScreen from '../screens/AboutScreen';
+import HelpSupportScreen from '../screens/HelpSupportScreen';
+import AccountScreen from '../screens/AccountScreen';
+import VoiceAssistantScreen from '../screens/VoiceAssistantScreen';
+import CustomDrawerContent from '../components/CustomDrawerContent';
+import { useApp } from '../context/AppContext';
 
+const RootStack = createNativeStackNavigator();
+const Drawer = createDrawerNavigator();
 const Tab = createBottomTabNavigator();
-const HomeStack = createNativeStackNavigator();
-const HistoryStack = createNativeStackNavigator();
 
 const TAB_ICONS = {
-  Home: { active: 'shield-checkmark', inactive: 'shield-checkmark-outline' },
+  Home: { active: 'home', inactive: 'home-outline' },
   History: { active: 'time', inactive: 'time-outline' },
   Settings: { active: 'settings', inactive: 'settings-outline' },
 };
 
-function HomeStackNavigator() {
-  return (
-    <HomeStack.Navigator screenOptions={{ headerShown: false }}>
-      <HomeStack.Screen name="HomeMain" component={HomeScreen} />
-      <HomeStack.Screen name="Analysis" component={AnalysisScreen} />
-      <HomeStack.Screen name="Result" component={ResultScreen} />
-    </HomeStack.Navigator>
-  );
-}
+function MainTabsNavigator() {
+  const { colors, t } = useApp();
 
-function HistoryStackNavigator() {
-  return (
-    <HistoryStack.Navigator screenOptions={{ headerShown: false }}>
-      <HistoryStack.Screen name="HistoryMain" component={HistoryScreen} />
-      <HistoryStack.Screen name="Result" component={ResultScreen} />
-    </HistoryStack.Navigator>
-  );
-}
-
-export default function AppNavigator() {
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: COLORS.surface,
-          borderTopColor: COLORS.border,
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
           borderTopWidth: 1,
           height: 64,
           paddingBottom: 8,
           paddingTop: 8,
         },
-        tabBarActiveTintColor: COLORS.primary,
-        tabBarInactiveTintColor: COLORS.textMuted,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: {
           fontSize: 12,
           fontWeight: '600',
@@ -64,9 +61,75 @@ export default function AppNavigator() {
         },
       })}
     >
-      <Tab.Screen name="Home" component={HomeStackNavigator} />
-      <Tab.Screen name="History" component={HistoryStackNavigator} />
-      <Tab.Screen name="Settings" component={SettingsScreen} />
+      <Tab.Screen
+        name="Home"
+        component={HomeScreen}
+        options={{ tabBarLabel: t('nav.home') }}
+      />
+      <Tab.Screen
+        name="History"
+        component={HistoryScreen}
+        options={{ tabBarLabel: t('nav.history') }}
+      />
+      <Tab.Screen
+        name="Settings"
+        component={SettingsScreen}
+        options={{ tabBarLabel: t('nav.settings') }}
+      />
     </Tab.Navigator>
+  );
+}
+
+function ScanMessageScreen(props) {
+  return <ScanScreen {...props} initialMode="message" />;
+}
+
+function ScanLinkScreen(props) {
+  return <ScanScreen {...props} initialMode="link" />;
+}
+
+function DrawerNavigator() {
+  const { colors } = useApp();
+
+  return (
+    <Drawer.Navigator
+      drawerContent={(props) => <CustomDrawerContent {...props} />}
+      screenOptions={{
+        headerShown: false,
+        drawerType: 'front',
+        drawerStyle: {
+          width: 295,
+          backgroundColor: colors.background,
+        },
+        overlayColor: 'rgba(2, 6, 23, 0.65)',
+      }}
+    >
+      <Drawer.Screen name="HomeDashboard" component={MainTabsNavigator} />
+      <Drawer.Screen name="ScanMessage" component={ScanMessageScreen} />
+      <Drawer.Screen name="ScanLink" component={ScanLinkScreen} />
+      <Drawer.Screen name="VoiceAssistant" component={VoiceAssistantScreen} />
+      <Drawer.Screen name="ScanHistory" component={HistoryScreen} />
+      <Drawer.Screen name="SavedReports" component={SavedReportsScreen} />
+      <Drawer.Screen name="ReportScam" component={ReportScamScreen} />
+      <Drawer.Screen name="CommunityReports" component={CommunityReportsScreen} />
+      <Drawer.Screen name="SafetyCenter" component={SafetyCenterScreen} />
+      <Drawer.Screen name="LearnScams" component={LearnScamsScreen} />
+      <Drawer.Screen name="Notifications" component={NotificationsScreen} />
+      <Drawer.Screen name="SettingsDrawer" component={SettingsScreen} />
+      <Drawer.Screen name="Feedback" component={FeedbackScreen} />
+      <Drawer.Screen name="About" component={AboutScreen} />
+      <Drawer.Screen name="HelpSupport" component={HelpSupportScreen} />
+      <Drawer.Screen name="Account" component={AccountScreen} />
+    </Drawer.Navigator>
+  );
+}
+
+export default function AppNavigator() {
+  return (
+    <RootStack.Navigator screenOptions={{ headerShown: false }}>
+      <RootStack.Screen name="DrawerRoot" component={DrawerNavigator} />
+      <RootStack.Screen name="Analysis" component={AnalysisScreen} />
+      <RootStack.Screen name="Result" component={ResultScreen} />
+    </RootStack.Navigator>
   );
 }

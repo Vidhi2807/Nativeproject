@@ -16,12 +16,14 @@ const SHORTENER_DOMAINS = [
 const SUSPICIOUS_TLDS = ['.xyz', '.top', '.click', '.tk', '.ml', '.ga', '.cf', '.buzz', '.loan'];
 
 const BRAND_LOOKALIKE_PATTERNS = [
-  /paypa[l1][-_.]?(verify|secure|login|update|support)/i,
-  /amaz[o0]n[-_.]?(prize|gift|verify|login|support)/i,
-  /g[o0]{2}gle[-_.]?(prize|verify|security|support)/i,
-  /(sbi|hdfc|icici|axis|kotak|paytm|phonepe|gpay|bhim)[-_.]?(kyc|verify|update|help|support|reward)/i,
+  /paypa[l1][-_.]?(verify|secure|login|update|support)|paypa1/i,
+  /amaz[o0]n[-_.]?(prize|gift|verify|login|support)|amaz0n/i,
+  /g[o0]{2}gle[-_.]?(prize|verify|security|support)|g00gle/i,
+  /micr[o0]s[o0]ft[-_.]?(verify|login|security|support)|micr0soft/i,
+  /faceb[o0]{2}k[-_.]?(verify|login|security|appeal)|faceb00k/i,
+  /(sbi|hdfc|icici|axis|kotak|paytm|phonepe|gpay|bhim|npci|jio|airtel|irctc|fedex|dhl)[-_.]?(kyc|verify|update|help|support|reward|refund|claim)/i,
   /whatsapp[-_.]?(prize|gift|winner|verify)/i,
-  /netfl[i1]x[-_.]?(billing|update|verify)/i,
+  /netfl[i1]x[-_.]?(billing|update|verify)|netfl1x/i,
 ];
 
 // Validate IPv4 address strictly so every octet is between 0 and 255
@@ -51,14 +53,16 @@ function extractUrls(text) {
   return [...new Set(cleaned)];
 }
 
-// Validate whether a standalone input looks like a real URL
+// Validate whether a standalone input looks like a real HTTP/HTTPS URL
 function isValidLinkInput(rawText) {
   const trimmed = (rawText || '').trim();
   if (!trimmed || /\s/.test(trimmed)) return false;
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) return false;
 
   const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
     const host = parsed.hostname;
     if (isValidIpv4(host)) return true;
     return /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(host);
@@ -67,7 +71,44 @@ function isValidLinkInput(rawText) {
   }
 }
 
-// Inspect URLs using pattern-based checks (does not open URLs or query live blocklists)
+// Build structured domain & HTTPS inspection summary for the primary URL
+function buildLinkInspection(urls) {
+  if (!urls || urls.length === 0) return null;
+
+  const rawUrl = urls[0];
+  const hasExplicitHttp = /^http:\/\//i.test(rawUrl);
+  const normalized = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+
+  try {
+    const parsed = new URL(normalized);
+    const hostname = parsed.hostname.toLowerCase();
+    const pathname = parsed.pathname.toLowerCase();
+    const usesHttps = !hasExplicitHttp && parsed.protocol === 'https:';
+    const parts = hostname.split('.').filter(Boolean);
+    const tld = isValidIpv4(hostname) ? 'IPv4' : parts.length >= 2 ? `.${parts[parts.length - 1]}` : '';
+
+    return {
+      url: rawUrl,
+      hostname,
+      protocol: usesHttps ? 'https' : 'http',
+      usesHttps,
+      httpsNote: usesHttps
+        ? 'Uses HTTPS encryption in transit only. Phishing sites can also use HTTPS, so HTTPS never guarantees a link is safe.'
+        : 'Uses unencrypted HTTP. Avoid entering OTPs, passwords, or payment details.',
+      tld,
+      subdomainCount: isValidIpv4(hostname) ? 0 : Math.max(0, parts.length - 2),
+      isShortened: SHORTENER_DOMAINS.some((d) => hostname === d || hostname.endsWith(`.${d}`)),
+      isIpAddress: isValidIpv4(hostname),
+      isApkLink: pathname.endsWith('.apk'),
+      hasPunycode: hostname.startsWith('xn--') || hostname.includes('.xn--'),
+      hasAtRedirect: Boolean(parsed.username || parsed.password),
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Inspect URLs using pattern-based checks (never opens URLs)
 function inspectUrls(urls) {
   const urlFindings = [];
 
@@ -76,14 +117,34 @@ function inspectUrls(urls) {
     let hostname = '';
     let pathname = '';
     let fullUrl = '';
+    let hasUserinfo = false;
 
     try {
       const parsed = new URL(normalized);
       hostname = parsed.hostname.toLowerCase();
       pathname = parsed.pathname.toLowerCase();
       fullUrl = parsed.href.toLowerCase();
+      hasUserinfo = Boolean(parsed.username || parsed.password);
     } catch {
       continue;
+    }
+
+    if (hasUserinfo) {
+      urlFindings.push({
+        id: 'at_userinfo_redirect',
+        points: 30,
+        reason: `URL uses "@" before the real domain (${hostname}), a classic trick to disguise the true destination.`,
+        pattern: rawUrl,
+      });
+    }
+
+    if (hostname.startsWith('xn--') || hostname.includes('.xn--')) {
+      urlFindings.push({
+        id: 'punycode_url',
+        points: 25,
+        reason: `Domain (${hostname}) uses Punycode encoding (xn--), which can imitate familiar letters in spoofed links.`,
+        pattern: rawUrl,
+      });
     }
 
     if (SHORTENER_DOMAINS.some((d) => hostname === d || hostname.endsWith(`.${d}`))) {
@@ -117,7 +178,17 @@ function inspectUrls(urls) {
       urlFindings.push({
         id: 'brand_lookalike_url',
         points: 30,
-        reason: `Domain (${hostname}) resembles a banking or popular brand impersonation pattern.`,
+        reason: `Domain (${hostname}) resembles a banking or popular brand impersonation/typo-squatting pattern.`,
+        pattern: rawUrl,
+      });
+    }
+
+    const hostParts = hostname.split('.').filter(Boolean);
+    if (!isValidIpv4(hostname) && hostParts.length >= 4 && /(login|verify|secure|bank|kyc|account|update)/i.test(hostname)) {
+      urlFindings.push({
+        id: 'deep_subdomain_impersonation',
+        points: 20,
+        reason: `Uses deeply nested subdomains (${hostname}) alongside verification/login keywords.`,
         pattern: rawUrl,
       });
     }
@@ -240,10 +311,15 @@ function getVerdict(score) {
       verdict: 'Likely Scam',
       severity: 'danger',
       summary: 'Multiple high-risk scam patterns were detected in this content.',
+      avoidActions: [
+        'Do not share OTP, PIN, CVV, passwords, or banking details.',
+        'Do not pay any processing fee or approve UPI collect requests.',
+        'Do not click suspicious links or install APK or screen-sharing apps.',
+      ],
       nextSteps: [
-        'Do not reply, click any links, or share OTPs, PINs, or card details.',
-        'Do not approve UPI collect requests or scan QR codes to "receive" money.',
-        'Block and report the sender, and call your bank via its official number if needed.',
+        'Delete or ignore the message and block the sender.',
+        'If this claims to be your bank, call the official number on the back of your card.',
+        'Report the scam to warn others or dial 1930 if money was already sent.',
       ],
     };
   }
@@ -253,10 +329,15 @@ function getVerdict(score) {
       verdict: 'Suspicious — Be Careful',
       severity: 'warning',
       summary: 'Some warning signs were found. Verify independently before taking action.',
+      avoidActions: [
+        'Avoid tapping links directly inside the message.',
+        'Avoid sending advance fees, personal IDs, or verification codes.',
+        'Do not rush because of fake deadlines or threats.',
+      ],
       nextSteps: [
-        'Avoid clicking links inside the message; open the official app or website directly.',
-        'Never send advance fees, OTPs, or UPI PINs to unverified contacts.',
+        'Open the official app or website yourself to verify any account notice.',
         'Double-check the sender details and domain spelling carefully.',
+        'Ask a trusted friend or family member if you are unsure.',
       ],
     };
   }
@@ -265,6 +346,10 @@ function getVerdict(score) {
     verdict: 'No Red Flags Found',
     severity: 'safe',
     summary: 'Our preliminary rules did not spot common scam patterns, though this is not a 100% safety guarantee.',
+    avoidActions: [
+      'Avoid assuming any unknown message is 100% safe.',
+      'Never share OTPs, PINs, or passwords even if the sender sounds polite.',
+    ],
     nextSteps: [
       'Still verify who sent the message if it asks for money or personal info.',
       'Check domain spelling carefully before signing in anywhere.',
@@ -278,12 +363,18 @@ function maskSensitiveInfo(rawText) {
   if (!rawText || typeof rawText !== 'string') return '';
 
   return rawText
+    // Strip URL query strings to avoid storing personal tokens
+    .replace(/(https?:\/\/[^\s?]+)\?[^\s]+/gi, '$1?[QUERY_REDACTED]')
+    // Mask explicit password, passcode, mpin, pin, otp, or secret credentials
+    .replace(/\b(password|passcode|mpin|pin|otp|secret)\s*(?:is|:|=|-)\s*([^\s,;]{3,})/gi, '$1: [REDACTED]')
+    // Mask 3-4 digit CVV/CVC security codes
+    .replace(/\b(cvv|cvc)\s*(?:is|:|=|-)?\s*\d{3,4}\b/gi, '$1: [REDACTED]')
     // Mask UPI IDs and email addresses (e.g., rahul@ybl -> ***@ybl)
     .replace(/\b[a-z0-9._-]+@([a-z0-9.-]+)/gi, '***@$1')
-    // Mask long numeric sequences (phone numbers, card numbers, OTPs >= 4 digits)
-    .replace(/\b\d{4,}\b/g, '[REDACTED]')
-    // Strip URL query strings to avoid storing personal tokens
-    .replace(/(https?:\/\/[^\s?]+)\?[^\s]+/gi, '$1?[QUERY_REDACTED]');
+    // Mask spaced or hyphenated card/account numbers
+    .replace(/\b(?:\d{4}[\s-]){2,3}\d{3,4}\b/g, '[REDACTED]')
+    // Mask numeric sequences >= 4 digits (phone numbers, card numbers, OTPs)
+    .replace(/\b\d{4,}\b/g, '[REDACTED]');
 }
 
 function analyzeMessage(rawText, mode = 'message') {
@@ -313,7 +404,15 @@ function analyzeMessage(rawText, mode = 'message') {
       summary: verdictInfo.summary,
       reasons: findings.map((item) => item.reason),
       detectedPatterns: findings.map((item) => item.pattern),
+      findings: findings.map(({ id, points, reason, pattern }) => ({
+        id,
+        points,
+        reason,
+        pattern,
+      })),
       urlsFound: urls,
+      linkInspection: buildLinkInspection(urls),
+      avoidActions: verdictInfo.avoidActions,
       nextSteps: verdictInfo.nextSteps,
       disclaimer:
         'Pattern-based educational check only. ScamCheck does not open URLs or check live threat-intelligence databases, and cannot guarantee any link is 100% safe.',
@@ -369,7 +468,15 @@ function analyzeMessage(rawText, mode = 'message') {
     summary: verdictInfo.summary,
     reasons: findings.map((item) => item.reason),
     detectedPatterns: findings.map((item) => item.pattern),
+    findings: findings.map(({ id, points, reason, pattern }) => ({
+      id,
+      points,
+      reason,
+      pattern,
+    })),
     urlsFound: urls,
+    linkInspection: buildLinkInspection(urls),
+    avoidActions: verdictInfo.avoidActions,
     nextSteps: verdictInfo.nextSteps,
     disclaimer:
       'Preliminary educational check only. Rule-based and pattern-based detection cannot guarantee that a message or link is 100% safe.',
@@ -380,6 +487,7 @@ function analyzeMessage(rawText, mode = 'message') {
 module.exports = {
   analyzeMessage,
   extractUrls,
+  getVerdict,
   isValidIpv4,
   isValidLinkInput,
   maskSensitiveInfo,

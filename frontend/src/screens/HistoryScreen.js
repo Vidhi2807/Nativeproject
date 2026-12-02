@@ -1,36 +1,54 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
+  ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenContainer from '../components/ScreenContainer';
+import AppHeader from '../components/AppHeader';
 import {
   clearHistory,
   deleteHistoryItem,
   getHistory,
 } from '../services/storage';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { useApp } from '../context/AppContext';
+import { RADIUS, SPACING } from '../constants/theme';
 
-function getSeverityColors(severity) {
+const TYPE_FILTERS = [
+  { id: 'all', labelKey: 'history.allTypes' },
+  { id: 'message', labelKey: 'history.messages' },
+  { id: 'link', labelKey: 'history.links' },
+];
+
+const RISK_FILTERS = [
+  { id: 'all', labelKey: 'history.allRisk' },
+  { id: 'danger', labelKey: 'history.likelyScam' },
+  { id: 'warning', labelKey: 'history.suspicious' },
+  { id: 'safe', labelKey: 'history.noRedFlags' },
+];
+
+function getSeverityColors(severity, colors) {
   if (severity === 'danger') {
-    return { color: COLORS.danger, bg: COLORS.dangerBg, icon: 'alert-circle' };
+    return { color: colors.danger, bg: colors.dangerBg, icon: 'alert-circle' };
   }
   if (severity === 'warning') {
-    return { color: COLORS.warning, bg: COLORS.warningBg, icon: 'warning' };
+    return { color: colors.warning, bg: colors.warningBg, icon: 'warning' };
   }
-  return { color: COLORS.safe, bg: COLORS.safeBg, icon: 'shield-checkmark' };
+  return { color: colors.safe, bg: colors.safeBg, icon: 'shield-checkmark' };
 }
 
 function formatDate(isoString) {
   try {
     const date = new Date(isoString);
     return date.toLocaleString(undefined, {
+      year: 'numeric',
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
@@ -42,8 +60,12 @@ function formatDate(isoString) {
 }
 
 export default function HistoryScreen({ navigation }) {
+  const { colors, refreshDashboardData, t, localizeResult } = useApp();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [riskFilter, setRiskFilter] = useState('all');
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -58,6 +80,25 @@ export default function HistoryScreen({ navigation }) {
     }, [loadItems])
   );
 
+  const filteredItems = useMemo(() => {
+    return items.filter((item) => {
+      const mode = item.analysis?.mode === 'link' ? 'link' : 'message';
+      const sev = item.analysis?.severity || 'safe';
+
+      if (typeFilter !== 'all' && mode !== typeFilter) return false;
+      if (riskFilter !== 'all' && sev !== riskFilter) return false;
+
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
+        const textMatch = (item.inputText || '').toLowerCase().includes(q);
+        const verdictMatch = (item.analysis?.verdict || '').toLowerCase().includes(q);
+        if (!textMatch && !verdictMatch) return false;
+      }
+
+      return true;
+    });
+  }, [items, typeFilter, riskFilter, searchQuery]);
+
   function handleDeleteOne(id) {
     Alert.alert('Delete Scan', 'Remove this check from your device history?', [
       { text: 'Cancel', style: 'cancel' },
@@ -68,6 +109,7 @@ export default function HistoryScreen({ navigation }) {
           const updated = await deleteHistoryItem(id);
           if (updated) {
             setItems(updated);
+            refreshDashboardData();
           }
         },
       },
@@ -86,6 +128,7 @@ export default function HistoryScreen({ navigation }) {
           onPress: async () => {
             await clearHistory();
             setItems([]);
+            refreshDashboardData();
           },
         },
       ]
@@ -94,12 +137,17 @@ export default function HistoryScreen({ navigation }) {
 
   function renderHistoryCard({ item }) {
     const { analysis, inputText, source, createdAt, id } = item;
-    const badge = getSeverityColors(analysis?.severity);
+    const loc = localizeResult(analysis);
+    const badge = getSeverityColors(loc?.severity, colors);
+    const modeLabel = loc?.mode === 'link' ? t('history.links') : t('history.messages');
 
     return (
       <TouchableOpacity
         activeOpacity={0.82}
-        style={styles.card}
+        style={[
+          styles.card,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
         onPress={() =>
           navigation.navigate('Result', {
             inputText,
@@ -113,33 +161,47 @@ export default function HistoryScreen({ navigation }) {
           <View style={[styles.verdictBadge, { backgroundColor: badge.bg }]}>
             <Ionicons name={badge.icon} size={14} color={badge.color} />
             <Text style={[styles.verdictText, { color: badge.color }]}>
-              {analysis?.verdict || 'Checked'}
+              {loc?.verdict || 'Checked'}
             </Text>
           </View>
 
           <View style={styles.rightMeta}>
+            <View
+              style={[
+                styles.modeChip,
+                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.modeChipText, { color: colors.textSecondary }]}>
+                {modeLabel}
+              </Text>
+            </View>
             <Text style={[styles.scorePill, { color: badge.color }]}>
-              {analysis?.score ?? 0}/100
+              {loc?.score ?? 0}/100
             </Text>
             <TouchableOpacity
               onPress={() => handleDeleteOne(id)}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               style={styles.deleteBtn}
             >
-              <Ionicons name="trash-outline" size={17} color={COLORS.textMuted} />
+              <Ionicons name="trash-outline" size={17} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
         </View>
 
-        <Text style={styles.previewText} numberOfLines={2}>
+        <Text style={[styles.previewText, { color: colors.text }]} numberOfLines={2}>
           {inputText}
         </Text>
 
-        <View style={styles.cardFooter}>
-          <Text style={styles.dateText}>{formatDate(createdAt)}</Text>
+        <View style={[styles.cardFooter, { borderTopColor: colors.border }]}>
+          <Text style={[styles.dateText, { color: colors.textMuted }]}>
+            {formatDate(createdAt)}
+          </Text>
           <View style={styles.openLink}>
-            <Text style={styles.openText}>View Report</Text>
-            <Ionicons name="chevron-forward" size={14} color={COLORS.primary} />
+            <Text style={[styles.openText, { color: colors.primary }]}>
+              {t('common.openReport')}
+            </Text>
+            <Ionicons name="chevron-forward" size={14} color={colors.primary} />
           </View>
         </View>
       </TouchableOpacity>
@@ -148,48 +210,146 @@ export default function HistoryScreen({ navigation }) {
 
   return (
     <ScreenContainer>
-      {/* Header */}
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={TYPOGRAPHY.title}>Scan History</Text>
-          <Text style={TYPOGRAPHY.caption}>
-            Stored locally on your device ({items.length})
-          </Text>
-        </View>
+      <AppHeader
+        title={t('history.title')}
+        subtitle={`${filteredItems.length} / ${items.length}`}
+        rightAction={
+          items.length > 0 ? (
+            <TouchableOpacity
+              onPress={handleClearAll}
+              style={[
+                styles.clearAllBtn,
+                { backgroundColor: colors.dangerBg, borderColor: `${colors.danger}55` },
+              ]}
+            >
+              <Ionicons name="trash-outline" size={15} color={colors.danger} />
+              <Text style={[styles.clearAllText, { color: colors.danger }]}>
+                {t('common.clearAll')}
+              </Text>
+            </TouchableOpacity>
+          ) : undefined
+        }
+      />
 
-        {items.length > 0 ? (
-          <TouchableOpacity onPress={handleClearAll} style={styles.clearAllBtn}>
-            <Ionicons name="trash-outline" size={15} color={COLORS.danger} />
-            <Text style={styles.clearAllText}>Clear All</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
+      {items.length > 0 ? (
+        <View style={styles.filtersContainer}>
+          {/* Search Input */}
+          <View
+            style={[
+              styles.searchBox,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons name="search-outline" size={17} color={colors.textMuted} />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder={t('history.searchPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              style={[styles.searchInput, { color: colors.text }]}
+            />
+            {searchQuery ? (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          {/* Type & Risk Level Filter Chips */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsScroll}
+          >
+            {TYPE_FILTERS.map((f) => {
+              const active = typeFilter === f.id;
+              return (
+                <TouchableOpacity
+                  key={f.id}
+                  onPress={() => setTypeFilter(f.id)}
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor: active ? colors.primarySoft : colors.surface,
+                      borderColor: active ? colors.primary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterText,
+                      { color: active ? colors.primary : colors.textSecondary },
+                    ]}
+                  >
+                    {t(f.labelKey)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+
+            <View style={[styles.chipDivider, { backgroundColor: colors.border }]} />
+
+            {RISK_FILTERS.map((f) => {
+              const active = riskFilter === f.id;
+              return (
+                <TouchableOpacity
+                  key={f.id}
+                  onPress={() => setRiskFilter(f.id)}
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor: active ? colors.primarySoft : colors.surface,
+                      borderColor: active ? colors.primary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterText,
+                      { color: active ? colors.primary : colors.textSecondary },
+                    ]}
+                  >
+                    {t(f.labelKey)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
 
       {!loading && items.length === 0 ? (
         <View style={styles.emptyCard}>
-          <View style={styles.emptyIconBox}>
-            <Ionicons name="time-outline" size={38} color={COLORS.primary} />
+          <View style={[styles.emptyIconBox, { backgroundColor: colors.primarySoft }]}>
+            <Ionicons name="time-outline" size={38} color={colors.primary} />
           </View>
-          <Text style={[TYPOGRAPHY.subtitle, styles.emptyTitle]}>
-            No Saved Checks Yet
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>
+            {t('history.emptyTitle')}
           </Text>
-          <Text style={[TYPOGRAPHY.body, styles.emptyBody]}>
-            Messages and links you analyze will appear here so you can review or remove them anytime.
+          <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>
+            {t('history.emptyBody')}
           </Text>
           <TouchableOpacity
-            style={styles.goHomeBtn}
-            onPress={() => navigation.navigate('Home')}
+            style={[styles.goHomeBtn, { backgroundColor: colors.primaryDark }]}
+            onPress={() => navigation.navigate('ScanMessage')}
           >
-            <Text style={styles.goHomeText}>Check a Message</Text>
+            <Text style={styles.goHomeText}>{t('history.checkMessageBtn')}</Text>
           </TouchableOpacity>
         </View>
       ) : (
         <FlatList
-          data={items}
+          data={filteredItems}
           keyExtractor={(item) => item.id}
           renderItem={renderHistoryCard}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
+          ListEmptyComponent={
+            <View style={styles.noMatchBox}>
+              <Text style={[styles.noMatchText, { color: colors.textSecondary }]}>
+                No scans match your current search or filter.
+              </Text>
+            </View>
+          }
         />
       )}
     </ScreenContainer>
@@ -197,36 +357,63 @@ export default function HistoryScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: SPACING.md,
-  },
   clearAllBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.dangerBg,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.35)',
     borderRadius: RADIUS.full,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
   },
   clearAllText: {
-    color: COLORS.danger,
     fontSize: 12,
     fontWeight: '700',
-    marginLeft: 5,
+    marginLeft: 4,
+  },
+  filtersContainer: {
+    marginTop: SPACING.xs,
+    marginBottom: SPACING.sm,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.sm + 2,
+    paddingVertical: 8,
+    marginBottom: SPACING.xs + 2,
+  },
+  searchInput: {
+    flex: 1,
+    marginLeft: 8,
+    fontSize: 13.5,
+  },
+  chipsScroll: {
+    alignItems: 'center',
+    paddingVertical: 2,
+    gap: 6,
+  },
+  filterChip: {
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  filterText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  chipDivider: {
+    width: 1,
+    height: 18,
+    marginHorizontal: 2,
   },
   listContent: {
     paddingBottom: SPACING.xl,
   },
   card: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
     padding: SPACING.md,
     marginBottom: SPACING.sm + 2,
   },
@@ -244,7 +431,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   verdictText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
     marginLeft: 5,
   },
@@ -252,10 +439,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  modeChip: {
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    marginRight: 6,
+  },
+  modeChipText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
   scorePill: {
     fontSize: 12,
     fontWeight: '800',
-    marginRight: SPACING.sm,
+    marginRight: SPACING.xs + 2,
   },
   deleteBtn: {
     padding: 4,
@@ -263,7 +461,6 @@ const styles = StyleSheet.create({
   previewText: {
     fontSize: 14,
     lineHeight: 20,
-    color: COLORS.text,
     marginBottom: SPACING.sm + 2,
   },
   cardFooter: {
@@ -272,11 +469,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingTop: SPACING.xs + 2,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(34, 53, 97, 0.65)',
   },
   dateText: {
     fontSize: 11.5,
-    color: COLORS.textMuted,
   },
   openLink: {
     flexDirection: 'row',
@@ -285,7 +480,6 @@ const styles = StyleSheet.create({
   openText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.primary,
     marginRight: 2,
   },
   emptyCard: {
@@ -298,20 +492,22 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: COLORS.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: SPACING.md,
   },
   emptyTitle: {
+    fontSize: 17,
+    fontWeight: '700',
     marginBottom: 6,
   },
   emptyBody: {
+    fontSize: 13.5,
     textAlign: 'center',
+    lineHeight: 20,
     marginBottom: SPACING.lg,
   },
   goHomeBtn: {
-    backgroundColor: COLORS.primaryDark,
     paddingHorizontal: SPACING.lg,
     paddingVertical: 12,
     borderRadius: RADIUS.md,
@@ -320,5 +516,12 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 14,
+  },
+  noMatchBox: {
+    paddingVertical: SPACING.xl,
+    alignItems: 'center',
+  },
+  noMatchText: {
+    fontSize: 13.5,
   },
 });

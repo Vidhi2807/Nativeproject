@@ -2,13 +2,15 @@
   "expo": {
     "name": "ScamCheck",
     "slug": "scamcheck",
+    "scheme": "scamcheck",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#070D1F",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.scamcheck.app"
     },
     "android": {
       "package": "com.scamcheck.app",
@@ -21,6 +23,28 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-share-intent",
+        {
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsText": true,
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1
+          },
+          "androidIntentFilters": [
+            "text/*"
+          ]
+        }
+      ],
+      "expo-speech-recognition",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow ScamCheck to access your microphone only when you tap to speak a suspicious message or voice command.",
+          "speechRecognitionPermission": "Allow ScamCheck to convert your speech into text for scam checking."
+        }
+      ]
+    ]
   }
 }

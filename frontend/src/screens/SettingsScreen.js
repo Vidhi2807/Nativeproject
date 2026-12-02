@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenContainer from '../components/ScreenContainer';
+import AppHeader from '../components/AppHeader';
 import { DEFAULT_API_URL } from '../services/api';
 import {
   clearHistory,
@@ -18,13 +19,25 @@ import {
   getPreferences,
   savePreferences,
 } from '../services/storage';
+import { useApp } from '../context/AppContext';
+import { LANGUAGES } from '../i18n';
 import appConfig from '../../app.json';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { COLORS, RADIUS, SPACING } from '../constants/theme';
 
-export default function SettingsScreen() {
+export default function SettingsScreen({ navigation }) {
   const [prefs, setPrefs] = useState(DEFAULT_PREFERENCES);
   const [apiInput, setApiInput] = useState(DEFAULT_API_URL);
   const [serverStatus, setServerStatus] = useState(null); // null | 'checking' | 'online' | 'offline'
+  const {
+    themeMode,
+    toggleTheme,
+    language,
+    setLanguage,
+    t,
+    colors,
+    updatePrefs,
+    refreshDashboardData,
+  } = useApp();
 
   const appVersion = appConfig?.expo?.version || '1.0.0';
 
@@ -40,7 +53,11 @@ export default function SettingsScreen() {
   async function updateToggle(key, value) {
     const next = { ...prefs, [key]: value };
     setPrefs(next);
-    await savePreferences({ [key]: value });
+    if (updatePrefs) {
+      await updatePrefs({ [key]: value });
+    } else {
+      await savePreferences({ [key]: value });
+    }
   }
 
   async function handleSaveApiUrl() {
@@ -53,7 +70,9 @@ export default function SettingsScreen() {
       return;
     }
 
-    const updated = await savePreferences({ apiUrl: cleaned });
+    const updated = updatePrefs
+      ? await updatePrefs({ apiUrl: cleaned })
+      : await savePreferences({ apiUrl: cleaned });
     if (updated) {
       setPrefs(updated);
       setApiInput(cleaned);
@@ -104,6 +123,7 @@ export default function SettingsScreen() {
           style: 'destructive',
           onPress: async () => {
             await clearHistory();
+            refreshDashboardData();
             Alert.alert('History Cleared', 'All saved scans have been removed.');
           },
         },
@@ -113,59 +133,133 @@ export default function SettingsScreen() {
 
   return (
     <ScreenContainer>
+      <AppHeader title={t('settings.title')} subtitle={t('settings.subtitle')} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        <View style={styles.header}>
-          <Text style={TYPOGRAPHY.title}>Settings</Text>
-          <Text style={TYPOGRAPHY.caption}>Preferences, privacy & app details</Text>
-        </View>
 
         {/* Preferences Section */}
-        <Text style={styles.sectionLabel}>Preferences</Text>
-        <View style={styles.card}>
-          <View style={[styles.settingRow, styles.rowDivider]}>
+        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
+          {t('settings.preferences')}
+        </Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          {/* Language Picker */}
+          <View style={[styles.rowDivider, { borderBottomColor: colors.border }]}>
+            <Text style={[styles.rowTitle, { color: colors.text }]}>
+              {t('settings.languageLabel')}
+            </Text>
+            <Text style={[styles.rowSubtitle, { color: colors.textSecondary, marginBottom: 10 }]}>
+              {t('settings.languageSub')}
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {LANGUAGES.map((lang) => {
+                const active = language === lang.code;
+                return (
+                  <TouchableOpacity
+                    key={lang.code}
+                    onPress={() => setLanguage(lang.code)}
+                    style={{
+                      minWidth: '30%',
+                      flexGrow: 1,
+                      paddingVertical: 9,
+                      paddingHorizontal: 10,
+                      borderRadius: RADIUS.sm,
+                      borderWidth: 1.5,
+                      alignItems: 'center',
+                      backgroundColor: active ? colors.primarySoft : colors.surfaceAlt,
+                      borderColor: active ? colors.primary : colors.border,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 13.5,
+                        fontWeight: '700',
+                        color: active ? colors.primary : colors.textSecondary,
+                      }}
+                    >
+                      {lang.nativeLabel}
+                    </Text>
+                    {lang.englishName !== lang.nativeLabel ? (
+                      <Text
+                        style={{
+                          fontSize: 10.5,
+                          color: active ? colors.primary : colors.textMuted,
+                          marginTop: 1,
+                        }}
+                      >
+                        {lang.englishName}
+                      </Text>
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={[styles.settingRow, styles.rowDivider, { borderBottomColor: colors.border }]}>
             <View style={styles.rowTextGroup}>
-              <Text style={styles.rowTitle}>Save Scan History</Text>
-              <Text style={styles.rowSubtitle}>
-                Automatically store analyzed messages locally on this device
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {t('settings.lightTheme')}
+              </Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {t('settings.lightThemeSub')}
+              </Text>
+            </View>
+            <Switch
+              value={themeMode === 'light'}
+              onValueChange={toggleTheme}
+              trackColor={{ false: colors.border, true: colors.primaryDark }}
+              thumbColor={themeMode === 'light' ? colors.primary : colors.textMuted}
+            />
+          </View>
+          <View style={[styles.settingRow, styles.rowDivider, { borderBottomColor: colors.border }]}>
+            <View style={styles.rowTextGroup}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {t('settings.saveHistory')}
+              </Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {t('settings.saveHistorySub')}
               </Text>
             </View>
             <Switch
               value={prefs.saveHistory}
               onValueChange={(val) => updateToggle('saveHistory', val)}
-              trackColor={{ false: COLORS.border, true: COLORS.primaryDark }}
-              thumbColor={prefs.saveHistory ? COLORS.primary : COLORS.textMuted}
+              trackColor={{ false: colors.border, true: colors.primaryDark }}
+              thumbColor={prefs.saveHistory ? colors.primary : colors.textMuted}
             />
           </View>
 
-          <View style={[styles.settingRow, styles.rowDivider]}>
+          <View style={[styles.settingRow, styles.rowDivider, { borderBottomColor: colors.border }]}>
             <View style={styles.rowTextGroup}>
-              <Text style={styles.rowTitle}>Use Backend API First</Text>
-              <Text style={styles.rowSubtitle}>
-                Falls back to on-device rules automatically if offline
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {t('settings.useBackend')}
+              </Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {t('settings.useBackendSub')}
               </Text>
             </View>
             <Switch
               value={prefs.useBackendApi}
               onValueChange={(val) => updateToggle('useBackendApi', val)}
-              trackColor={{ false: COLORS.border, true: COLORS.primaryDark }}
-              thumbColor={prefs.useBackendApi ? COLORS.primary : COLORS.textMuted}
+              trackColor={{ false: colors.border, true: colors.primaryDark }}
+              thumbColor={prefs.useBackendApi ? colors.primary : colors.textMuted}
             />
           </View>
 
           <View style={styles.apiBlock}>
             <View style={styles.apiHeaderRow}>
-              <Text style={styles.rowTitle}>Backend Server URL</Text>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {t('settings.serverUrl')}
+              </Text>
               {serverStatus === 'online' ? (
-                <Text style={[styles.statusBadge, { color: COLORS.safe }]}>Connected</Text>
+                <Text style={[styles.statusBadge, { color: colors.safe }]}>Connected</Text>
               ) : serverStatus === 'offline' ? (
-                <Text style={[styles.statusBadge, { color: COLORS.warning }]}>
+                <Text style={[styles.statusBadge, { color: colors.warning }]}>
                   Unreachable (Offline mode active)
                 </Text>
               ) : serverStatus === 'checking' ? (
-                <Text style={[styles.statusBadge, { color: COLORS.primary }]}>Checking...</Text>
+                <Text style={[styles.statusBadge, { color: colors.primary }]}>Checking...</Text>
               ) : null}
             </View>
 
@@ -176,66 +270,207 @@ export default function SettingsScreen() {
                 if (serverStatus) setServerStatus(null);
               }}
               placeholder={DEFAULT_API_URL}
-              placeholderTextColor={COLORS.textMuted}
+              placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
               autoCorrect={false}
-              style={styles.urlInput}
+              style={[
+                styles.urlInput,
+                {
+                  backgroundColor: colors.surfaceAlt,
+                  borderColor: colors.border,
+                  color: colors.text,
+                },
+              ]}
             />
 
             <View style={styles.apiActions}>
-              <TouchableOpacity style={styles.smallBtnPrimary} onPress={handleSaveApiUrl}>
-                <Text style={styles.smallBtnPrimaryText}>Save URL</Text>
+              <TouchableOpacity
+                style={[styles.smallBtnPrimary, { backgroundColor: colors.primaryDark }]}
+                onPress={handleSaveApiUrl}
+              >
+                <Text style={styles.smallBtnPrimaryText}>{t('settings.saveUrl')}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.smallBtnSecondary} onPress={handleTestConnection}>
-                <Text style={styles.smallBtnSecondaryText}>Test</Text>
+              <TouchableOpacity
+                style={[
+                  styles.smallBtnSecondary,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                ]}
+                onPress={handleTestConnection}
+              >
+                <Text style={[styles.smallBtnSecondaryText, { color: colors.textSecondary }]}>
+                  {t('settings.test')}
+                </Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.smallBtnSecondary} onPress={handleResetApiUrl}>
-                <Text style={styles.smallBtnSecondaryText}>Reset</Text>
+              <TouchableOpacity
+                style={[
+                  styles.smallBtnSecondary,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                ]}
+                onPress={handleResetApiUrl}
+              >
+                <Text style={[styles.smallBtnSecondaryText, { color: colors.textSecondary }]}>
+                  {t('settings.reset')}
+                </Text>
               </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+
+        {/* Notification Preferences */}
+        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
+          {t('settings.notificationsSection')}
+        </Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.settingRow, styles.rowDivider, { borderBottomColor: colors.border }]}>
+            <View style={styles.rowTextGroup}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {t('settings.enableNotifications')}
+              </Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {t('settings.enableNotificationsSub')}
+              </Text>
+            </View>
+            <Switch
+              value={prefs.notificationsEnabled !== false}
+              onValueChange={(val) => updateToggle('notificationsEnabled', val)}
+              trackColor={{ false: colors.border, true: colors.primaryDark }}
+              thumbColor={prefs.notificationsEnabled !== false ? colors.primary : colors.textMuted}
+            />
+          </View>
+
+          <View style={styles.settingRow}>
+            <View style={styles.rowTextGroup}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {t('settings.highRiskAlerts')}
+              </Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {t('settings.highRiskAlertsSub')}
+              </Text>
+            </View>
+            <Switch
+              value={prefs.notificationsEnabled !== false && prefs.highRiskAlerts !== false}
+              disabled={prefs.notificationsEnabled === false}
+              onValueChange={(val) => updateToggle('highRiskAlerts', val)}
+              trackColor={{ false: colors.border, true: colors.primaryDark }}
+              thumbColor={
+                prefs.notificationsEnabled !== false && prefs.highRiskAlerts !== false
+                  ? colors.primary
+                  : colors.textMuted
+              }
+            />
+          </View>
+        </View>
+
+        {/* Privacy Settings */}
+        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
+          {t('settings.privacy')}
+        </Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.settingRow, styles.rowDivider, { borderBottomColor: colors.border }]}>
+            <View style={styles.rowTextGroup}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {t('settings.maskHistory')}
+              </Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {t('settings.maskHistorySub')}
+              </Text>
+            </View>
+            <Switch
+              value={Boolean(prefs.privacyMaskHistory)}
+              onValueChange={(val) => updateToggle('privacyMaskHistory', val)}
+              trackColor={{ false: colors.border, true: colors.primaryDark }}
+              thumbColor={prefs.privacyMaskHistory ? colors.primary : colors.textMuted}
+            />
+          </View>
+
+          <View style={[styles.settingRow, styles.rowDivider, { borderBottomColor: colors.border }]}>
+            <View style={styles.rowTextGroup}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {t('settings.hideHomePreviews')}
+              </Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {t('settings.hideHomePreviewsSub')}
+              </Text>
+            </View>
+            <Switch
+              value={Boolean(prefs.hideHomePreviews)}
+              onValueChange={(val) => updateToggle('hideHomePreviews', val)}
+              trackColor={{ false: colors.border, true: colors.primaryDark }}
+              thumbColor={prefs.hideHomePreviews ? colors.primary : colors.textMuted}
+            />
+          </View>
+
+          <View style={styles.infoRow}>
+            <Ionicons name="lock-closed-outline" size={20} color={colors.safe} />
+            <View style={styles.infoBody}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {t('settings.privacyTitle')}
+              </Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {t('settings.privacyBody')}
+              </Text>
             </View>
           </View>
         </View>
 
         {/* Storage Action */}
-        <TouchableOpacity style={styles.dangerCard} onPress={handleClearHistoryPress}>
+        <TouchableOpacity
+          style={[
+            styles.dangerCard,
+            { backgroundColor: colors.dangerBg, borderColor: `${colors.danger}55` },
+          ]}
+          onPress={handleClearHistoryPress}
+        >
           <View style={styles.dangerLeft}>
-            <Ionicons name="trash-outline" size={20} color={COLORS.danger} />
-            <Text style={styles.dangerText}>Clear Saved Scan History</Text>
+            <Ionicons name="trash-outline" size={20} color={colors.danger} />
+            <Text style={[styles.dangerText, { color: colors.danger }]}>
+              {t('settings.clearHistoryBtn')}
+            </Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={COLORS.danger} />
+          <Ionicons name="chevron-forward" size={18} color={colors.danger} />
         </TouchableOpacity>
 
-        {/* Privacy Information */}
-        <Text style={styles.sectionLabel}>Privacy</Text>
-        <View style={styles.card}>
-          <View style={styles.infoRow}>
-            <Ionicons name="lock-closed-outline" size={20} color={COLORS.safe} />
-            <View style={styles.infoBody}>
-              <Text style={styles.rowTitle}>Device-First Storage</Text>
-              <Text style={styles.rowSubtitle}>
-                No account, login, or phone number is required. Your scan history stays on your device using AsyncStorage and can be deleted anytime.
-              </Text>
-            </View>
-          </View>
-        </View>
-
         {/* About ScamCheck */}
-        <Text style={styles.sectionLabel}>About ScamCheck</Text>
-        <View style={styles.card}>
-          <View style={[styles.infoRow, styles.rowDivider, { paddingBottom: SPACING.md }]}>
-            <Ionicons name="shield-checkmark-outline" size={22} color={COLORS.primary} />
+        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
+          {t('settings.about')}
+        </Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View
+            style={[
+              styles.infoRow,
+              styles.rowDivider,
+              { paddingBottom: SPACING.md, borderBottomColor: colors.border },
+            ]}
+          >
+            <Ionicons name="shield-checkmark-outline" size={22} color={colors.primary} />
             <View style={styles.infoBody}>
-              <Text style={styles.rowTitle}>Preliminary Scam Detection</Text>
-              <Text style={styles.rowSubtitle}>
-                ScamCheck helps you spot common red flags in suspicious SMS messages, WhatsApp texts, payment requests, and URLs. Rules are educational and cannot guarantee 100% detection.
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {t('settings.aboutTitle')}
+              </Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {t('settings.aboutBody')}
               </Text>
             </View>
           </View>
 
-          <View style={styles.versionRow}>
-            <Text style={styles.versionLabel}>App Version</Text>
-            <Text style={styles.versionValue}>v{appVersion} (Expo SDK 58)</Text>
+          <View style={[styles.versionRow, styles.rowDivider, { borderBottomColor: colors.border }]}>
+            <Text style={[styles.versionLabel, { color: colors.textSecondary }]}>
+              {t('settings.appVersion')}
+            </Text>
+            <Text style={[styles.versionValue, { color: colors.primary }]}>
+              v{appVersion} (Expo SDK 58)
+            </Text>
           </View>
+
+          <TouchableOpacity
+            style={styles.aboutLinkRow}
+            onPress={() => navigation?.navigate('About')}
+          >
+            <Text style={[styles.aboutLinkText, { color: colors.primary }]}>
+              {t('settings.openAboutPage')}
+            </Text>
+            <Ionicons name="chevron-forward" size={17} color={colors.primary} />
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </ScreenContainer>
@@ -387,5 +622,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: COLORS.primary,
+  },
+  aboutLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 2,
+  },
+  aboutLinkText: {
+    fontSize: 13.5,
+    fontWeight: '700',
   },
 });

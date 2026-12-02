@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import ScreenContainer from '../components/ScreenContainer';
 import { analyzeContent } from '../services/api';
 import { getPreferences, saveHistoryItem } from '../services/storage';
+import { useApp } from '../context/AppContext';
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
 
 const SCAN_STEPS = [
@@ -13,7 +14,14 @@ const SCAN_STEPS = [
 ];
 
 export default function AnalysisScreen({ route, navigation }) {
-  const { text = '', mode = 'message' } = route.params || {};
+  const { text = '', mode = 'message', autoSpeak = false } = route.params || {};
+  const {
+    colors,
+    t,
+    pushNotification,
+    refreshDashboardData,
+    setLatestScanResult,
+  } = useApp();
   const [activeStep, setActiveStep] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -92,11 +100,27 @@ export default function AnalysisScreen({ route, navigation }) {
           });
         }
 
+        if (
+          prefs.notificationsEnabled !== false &&
+          prefs.highRiskAlerts !== false &&
+          response.result?.severity === 'danger'
+        ) {
+          await pushNotification({
+            title: 'High-Risk Scam Detected',
+            body: `Score ${response.result.score}/100: ${response.result.verdict}. Review recommended next steps before acting.`,
+            severity: 'danger',
+            category: 'scam_alert',
+          });
+        }
+        await refreshDashboardData();
+        setLatestScanResult?.(response.result);
+
         if (!cancelled) {
           navigation.replace('Result', {
             inputText: text,
             analysis: response.result,
             source: response.source,
+            autoSpeak,
           });
         }
       } catch (error) {
@@ -124,11 +148,23 @@ export default function AnalysisScreen({ route, navigation }) {
   if (errorMessage) {
     return (
       <ScreenContainer style={styles.center}>
-        <View style={styles.errorCard}>
-          <Ionicons name="alert-circle-outline" size={44} color={COLORS.danger} />
-          <Text style={[TYPOGRAPHY.title, styles.errorTitle]}>Analysis Stopped</Text>
-          <Text style={[TYPOGRAPHY.body, styles.errorBody]}>{errorMessage}</Text>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+        <View
+          style={[
+            styles.errorCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons name="alert-circle-outline" size={44} color={colors.danger} />
+          <Text style={[TYPOGRAPHY.title, styles.errorTitle, { color: colors.text }]}>
+            Analysis Stopped
+          </Text>
+          <Text style={[TYPOGRAPHY.body, styles.errorBody, { color: colors.textSecondary }]}>
+            {errorMessage}
+          </Text>
+          <TouchableOpacity
+            style={[styles.backBtn, { backgroundColor: colors.primaryDark }]}
+            onPress={() => navigation.goBack()}
+          >
             <Text style={styles.backBtnText}>Go Back</Text>
           </TouchableOpacity>
         </View>
@@ -138,30 +174,46 @@ export default function AnalysisScreen({ route, navigation }) {
 
   return (
     <ScreenContainer style={styles.center}>
-      <View style={styles.scanCard}>
+      <View
+        style={[
+          styles.scanCard,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
         <View style={styles.radarBox}>
           <Animated.View
             style={[
               styles.spinnerRing,
-              { transform: [{ rotate: spinInterpolate }] },
+              {
+                borderColor: colors.primarySoft,
+                borderTopColor: colors.primary,
+                transform: [{ rotate: spinInterpolate }],
+              },
             ]}
           />
           <Animated.View
             style={[
               styles.shieldCircle,
-              { transform: [{ scale: pulseAnim }] },
+              { backgroundColor: colors.primarySoft, transform: [{ scale: pulseAnim }] },
             ]}
           >
-            <Ionicons name="shield-half" size={40} color={COLORS.primary} />
+            <Ionicons name="shield-half" size={40} color={colors.primary} />
           </Animated.View>
         </View>
 
-        <Text style={[TYPOGRAPHY.title, styles.title]}>Analyzing Content...</Text>
-        <Text style={[TYPOGRAPHY.body, styles.subtitle]}>
-          Checking for known scam signals and suspicious URL patterns
+        <Text style={[TYPOGRAPHY.title, styles.title, { color: colors.text }]}>
+          {t('scan.analyzingTitle')}
+        </Text>
+        <Text style={[TYPOGRAPHY.body, styles.subtitle, { color: colors.textSecondary }]}>
+          {t('scan.analyzingSub')}
         </Text>
 
-        <View style={styles.stepsList}>
+        <View
+          style={[
+            styles.stepsList,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+          ]}
+        >
           {SCAN_STEPS.map((label, index) => {
             const done = index < activeStep;
             const current = index === activeStep;
@@ -176,11 +228,12 @@ export default function AnalysisScreen({ route, navigation }) {
                       : 'ellipse-outline'
                   }
                   size={18}
-                  color={done ? COLORS.safe : current ? COLORS.primary : COLORS.textMuted}
+                  color={done ? colors.safe : current ? colors.primary : colors.textMuted}
                 />
                 <Text
                   style={[
                     styles.stepText,
+                    { color: done || current ? colors.text : colors.textMuted },
                     (done || current) && styles.stepTextActive,
                   ]}
                 >

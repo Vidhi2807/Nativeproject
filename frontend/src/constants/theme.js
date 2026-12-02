@@ -1,19 +1,16 @@
-// Central design system for ScamCheck (dark cybersecurity theme)
+// Central design system for ScamCheck (Dark Cybersecurity & Clean Light themes)
 
-export const COLORS = {
-  // Core backgrounds
+export const DARK_COLORS = {
   background: '#070D1F',
   surface: '#0F1A36',
   surfaceAlt: '#162447',
   border: '#223561',
 
-  // Brand accents
   primary: '#38BDF8',
   primaryDark: '#0284C7',
   primarySoft: 'rgba(56, 189, 248, 0.14)',
   accent: '#6366F1',
 
-  // Verdict / status colors
   safe: '#22C55E',
   safeBg: 'rgba(34, 197, 94, 0.14)',
   warning: '#F59E0B',
@@ -21,11 +18,42 @@ export const COLORS = {
   danger: '#EF4444',
   dangerBg: 'rgba(239, 68, 68, 0.14)',
 
-  // Text hierarchy
   text: '#F8FAFC',
   textSecondary: '#94A3B8',
   textMuted: '#64748B',
+  isDark: true,
 };
+
+export const LIGHT_COLORS = {
+  background: '#F1F5F9',
+  surface: '#FFFFFF',
+  surfaceAlt: '#E2E8F0',
+  border: '#CBD5E1',
+
+  primary: '#0284C7',
+  primaryDark: '#0369A1',
+  primarySoft: 'rgba(2, 132, 199, 0.12)',
+  accent: '#4F46E5',
+
+  safe: '#16A34A',
+  safeBg: 'rgba(22, 163, 74, 0.12)',
+  warning: '#D97706',
+  warningBg: 'rgba(217, 119, 6, 0.12)',
+  danger: '#DC2626',
+  dangerBg: 'rgba(220, 38, 38, 0.12)',
+
+  text: '#0F172A',
+  textSecondary: '#475569',
+  textMuted: '#64748B',
+  isDark: false,
+};
+
+export function getThemeColors(mode) {
+  return mode === 'light' ? LIGHT_COLORS : DARK_COLORS;
+}
+
+// Keep COLORS exported for backward compatibility with existing components
+export const COLORS = DARK_COLORS;
 
 export const SPACING = {
   xs: 6,
